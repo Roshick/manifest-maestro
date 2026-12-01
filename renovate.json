@@ -7,5 +7,40 @@
     "gomodTidy",
     "gomodUpdateImportPaths"
   ],
-  "semanticCommits": "enabled"
+  "semanticCommits": "enabled",
+  "packageRules": [
+    {
+      "description": "kustomize, helm and k8s.io share kube-openapi/structured-merge-diff and must be updated together",
+      "matchDatasources": [
+        "go"
+      ],
+      "matchPackageNames": [
+        "sigs.k8s.io/kustomize/**",
+        "helm.sh/helm/**",
+        "k8s.io/api",
+        "k8s.io/apimachinery",
+        "k8s.io/client-go",
+        "k8s.io/cli-runtime",
+        "k8s.io/apiextensions-apiserver"
+      ],
+      "groupName": "kubernetes"
+    },
+    {
+      "description": "k8s.io modules are indirect (via helm) but must be bumped alongside kustomize",
+      "matchDatasources": [
+        "go"
+      ],
+      "matchDepTypes": [
+        "indirect"
+      ],
+      "matchPackageNames": [
+        "k8s.io/api",
+        "k8s.io/apimachinery",
+        "k8s.io/client-go",
+        "k8s.io/cli-runtime",
+        "k8s.io/apiextensions-apiserver"
+      ],
+      "enabled": true
+    }
+  ]
 }
