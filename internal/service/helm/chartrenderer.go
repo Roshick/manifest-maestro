@@ -10,7 +10,6 @@ import (
 	"github.com/mitchellh/copystructure"
 	"helm.sh/helm/v4/pkg/chart/common"
 	"helm.sh/helm/v4/pkg/chart/common/util"
-	v2cutil "helm.sh/helm/v4/pkg/chart/v2/util"
 	"helm.sh/helm/v4/pkg/engine"
 	v1rutil "helm.sh/helm/v4/pkg/release/v1/util"
 	"sigs.k8s.io/yaml"
@@ -58,7 +57,7 @@ func (r *ChartRenderer) render(
 		return nil, nil, err
 	}
 
-	if err = v2cutil.ProcessDependencies(helmChart.chart, allValues); err != nil {
+	if err = helmChart.ProcessDependencies(allValues); err != nil {
 		return nil, nil, err
 	}
 

@@ -7,6 +7,7 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
+	v2cutil "helm.sh/helm/v4/pkg/chart/v2/util"
 	"helm.sh/helm/v4/pkg/strvals"
 	"sigs.k8s.io/yaml"
 )
@@ -15,6 +16,9 @@ type Chart struct {
 	chart      *chart.Chart
 	fileSystem *filesystem.FileSystem
 	targetPath string
+	// unprocessedMetadata is captured before Helm processes dependencies, as processing replaces the names of
+	// aliased subcharts with their aliases and drops disabled subcharts.
+	unprocessedMetadata *openapi.HelmChartMetadata
 }
 
 func (c *Chart) DefaultValues() map[string]any {
@@ -22,20 +26,79 @@ func (c *Chart) DefaultValues() map[string]any {
 }
 
 func (c *Chart) Metadata() openapi.HelmChartMetadata {
-	return constructMetadata(c.chart)
+	if c.unprocessedMetadata != nil {
+		return constructProcessedMetadata(c.chart, *c.unprocessedMetadata)
+	}
+	return constructMetadata(c.chart, nil)
 }
 
-func constructMetadata(helmChart *chart.Chart) openapi.HelmChartMetadata {
-	dependenciesMetadata := make([]openapi.HelmChartMetadata, 0, len(helmChart.Metadata.Dependencies))
-	for _, dependency := range helmChart.Dependencies() {
-		dependenciesMetadata = append(dependenciesMetadata, constructMetadata(dependency))
+func (c *Chart) ProcessDependencies(values map[string]any) error {
+	unprocessedMetadata := constructMetadata(c.chart, nil)
+	if err := v2cutil.ProcessDependencies(c.chart, values); err != nil {
+		return err
 	}
+	c.unprocessedMetadata = &unprocessedMetadata
+	return nil
+}
+
+func constructMetadata(helmChart *chart.Chart, dependency *chart.Dependency) openapi.HelmChartMetadata {
+	metadata := newMetadata(helmChart)
+	if dependency != nil && dependency.Alias != "" {
+		metadata.Alias = utils.Ptr(dependency.Alias)
+	}
+
+	used := make([]bool, len(helmChart.Metadata.Dependencies))
+	for _, subChart := range helmChart.Dependencies() {
+		var match *chart.Dependency
+		for i, candidate := range helmChart.Metadata.Dependencies {
+			if !used[i] && candidate != nil && candidate.Name == subChart.Name() {
+				used[i] = true
+				match = candidate
+				break
+			}
+		}
+		metadata.Dependencies = append(metadata.Dependencies, constructMetadata(subChart, match))
+	}
+	return metadata
+}
+
+func constructProcessedMetadata(
+	helmChart *chart.Chart,
+	unprocessed openapi.HelmChartMetadata,
+) openapi.HelmChartMetadata {
+	metadata := newMetadata(helmChart)
+	metadata.Name = unprocessed.Name
+	metadata.Alias = unprocessed.Alias
+
+	used := make([]bool, len(unprocessed.Dependencies))
+	for _, subChart := range helmChart.Dependencies() {
+		subMetadata := constructMetadata(subChart, nil)
+		for i, candidate := range unprocessed.Dependencies {
+			if !used[i] && effectiveName(candidate) == subChart.Name() {
+				used[i] = true
+				subMetadata = constructProcessedMetadata(subChart, candidate)
+				break
+			}
+		}
+		metadata.Dependencies = append(metadata.Dependencies, subMetadata)
+	}
+	return metadata
+}
+
+func newMetadata(helmChart *chart.Chart) openapi.HelmChartMetadata {
 	return openapi.HelmChartMetadata{
 		Name:         helmChart.Metadata.Name,
 		Version:      helmChart.Metadata.Version,
 		AppVersion:   utils.Ptr(helmChart.Metadata.AppVersion),
-		Dependencies: dependenciesMetadata,
+		Dependencies: make([]openapi.HelmChartMetadata, 0, len(helmChart.Dependencies())),
 	}
+}
+
+func effectiveName(metadata openapi.HelmChartMetadata) string {
+	if metadata.Alias != nil && *metadata.Alias != "" {
+		return *metadata.Alias
+	}
+	return metadata.Name
 }
 
 func (c *Chart) MergeValues(parameters openapi.HelmRenderParameters) (map[string]any, error) {
