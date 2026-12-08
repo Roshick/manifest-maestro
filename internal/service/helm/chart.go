@@ -115,7 +115,8 @@ func (c *Chart) MergeValues(parameters openapi.HelmRenderParameters) (map[string
 			if err = yaml.Unmarshal(valueFile, &tmpValues); err != nil {
 				return nil, err
 			}
-			values = utils.DeepMerge(tmpValues, values)
+			// Later value files override earlier ones, like `helm template -f a.yaml -f b.yaml`.
+			values = utils.DeepMerge(values, tmpValues)
 		} else if parameters.IgnoreMissingValueFiles == nil || !*parameters.IgnoreMissingValueFiles {
 			return nil, fmt.Errorf("repository is missing value file at '%s'", filePath)
 		}
