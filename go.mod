@@ -1,6 +1,6 @@
 module github.com/Roshick/manifest-maestro
 
-go 1.27.0
+go 1.27.5
 
 require (
 	github.com/PuerkitoBio/rehttp v1.4.0
