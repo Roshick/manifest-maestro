@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
@@ -96,4 +97,33 @@ func TestChart_Metadata_AfterProcessingDependencies_KeepsOriginalNames(t *testin
 	require.Len(t, metadata.Dependencies[0].Dependencies, 1)
 	assert.Equal(t, "library", metadata.Dependencies[0].Dependencies[0].Name)
 	assert.Equal(t, "lib", aliasOf(metadata.Dependencies[0].Dependencies[0]))
+}
+
+func TestChart_MergeValues_LaterValueFilesOverrideEarlierOnes(t *testing.T) {
+	fs := filesystem.New()
+	targetPath := fs.Join(fs.Root, "chart")
+	require.NoError(t, fs.MkdirAll(targetPath))
+	files := map[string]string{
+		"values.yaml":          "image:\n  tag: base\n  repository: app\nreplicas: 1\n",
+		"values.prod.yaml":     "image:\n  tag: prod\nreplicas: 2\nonlyProd: true\n",
+		"values.prod.aks.yaml": "replicas: 3\n",
+	}
+	for name, content := range files {
+		require.NoError(t, fs.WriteFile(fs.Join(targetPath, name), []byte(content)))
+	}
+	c := &Chart{chart: newTestChart("parent", "0.1.0", nil), fileSystem: fs, targetPath: targetPath}
+
+	values, err := c.MergeValues(openapi.HelmRenderParameters{
+		ComplexValues: map[string]any{"replicas": 0, "fromComplex": true},
+		ValueFiles:    []string{"values.yaml", "values.prod.yaml", "values.prod.aks.yaml"},
+		ValuesFlat:    []string{"image.tag=set"},
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{
+		"image":       map[string]any{"tag": "set", "repository": "app"},
+		"replicas":    float64(3),
+		"onlyProd":    true,
+		"fromComplex": true,
+	}, values)
 }
