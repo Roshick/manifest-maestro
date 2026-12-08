@@ -10,6 +10,19 @@
   "semanticCommits": "enabled",
   "packageRules": [
     {
+      "description": "Keep the go directive in go.mod up to date",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "golang"
+      ],
+      "matchDepNames": [
+        "go"
+      ],
+      "rangeStrategy": "bump"
+    },
+    {
       "description": "kustomize, helm and k8s.io share kube-openapi/structured-merge-diff and must be updated together",
       "matchDatasources": [
         "go"
