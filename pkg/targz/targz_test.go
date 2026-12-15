@@ -340,3 +340,27 @@ func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
 		assert.Contains(t, err.Error(), "total decompressed size")
 	})
 }
+
+func TestCheckLimits_EnforcesDecompressionLimits(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("member size", func(t *testing.T) {
+		old := maxMemberSize
+		maxMemberSize = 16
+		defer func() { maxMemberSize = old }()
+
+		archive := createArchive(t, map[string]string{
+			"big.txt": strings.Repeat("x", 100),
+		})
+		err := CheckLimits(ctx, bytes.NewReader(archive))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exceeds per-file limit")
+	})
+
+	t.Run("valid archive", func(t *testing.T) {
+		archive := createArchive(t, map[string]string{
+			"ok.txt": "fine",
+		})
+		require.NoError(t, CheckLimits(ctx, bytes.NewReader(archive)))
+	})
+}

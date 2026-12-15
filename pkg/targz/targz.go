@@ -165,6 +165,58 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 	return nil
 }
 
+// CheckLimits reads through a gzip-compressed tar archive without extracting
+// anything and applies the same member-count, per-member-size and total-size
+// limits as Extract. Callers that hand an archive to another extractor (e.g.
+// helm's loader.LoadArchive) can validate it beforehand so a decompression
+// bomb cannot expand into gigabytes of memory (see MM-01 in PENTEST-REPORT.md).
+func CheckLimits(ctx context.Context, sourceReader io.Reader) error {
+	gzr, err := gzip.NewReader(sourceReader)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if innerErr := gzr.Close(); innerErr != nil {
+			aulogging.Logger.Ctx(ctx).Warn().WithErr(innerErr).Printf("failed to close gzip reader")
+		}
+	}()
+	tr := tar.NewReader(gzr)
+
+	var memberCount int
+	var totalSize int64
+	for {
+		header, innerErr := tr.Next()
+		if errors.Is(innerErr, io.EOF) {
+			break
+		}
+		if innerErr != nil {
+			return innerErr
+		}
+
+		memberCount++
+		if memberCount > maxMemberCount {
+			return fmt.Errorf("failed to check archive: too many members (limit %d)", maxMemberCount)
+		}
+		switch header.Typeflag {
+		case tar.TypeReg:
+			if header.Size > maxMemberSize {
+				return fmt.Errorf(
+					"failed to check archive: file '%s' decompressed size %d exceeds per-file limit %d",
+					header.Name, header.Size, maxMemberSize,
+				)
+			}
+			totalSize += header.Size
+			if totalSize > maxTotalSize {
+				return fmt.Errorf(
+					"failed to check archive: total decompressed size %d exceeds limit %d",
+					totalSize, maxTotalSize,
+				)
+			}
+		}
+	}
+	return nil
+}
+
 // rejectUnsafeMember rejects tar members whose names try to escape the extraction
 // directory. Absolute paths, parent-directory traversals and path-separator oddities
 // are refused up front so no caller relies solely on filesystem path cleaning

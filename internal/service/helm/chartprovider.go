@@ -13,6 +13,7 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
+	"github.com/Roshick/manifest-maestro/pkg/targz"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"golang.org/x/sync/errgroup"
 	"helm.sh/helm/v4/pkg/chart/loader/archive"
@@ -179,6 +180,13 @@ func (p *ChartProvider) buildChart(
 					ChartVersion:  utils.Ptr(dep.dependency.Version),
 				})
 				if innerErr != nil {
+					return innerErr
+				}
+				// LoadArchive expands the chart into memory without the
+				// bounds targz.Extract applies, so validate the decompressed
+				// size first (decompression-bomb protection, see MM-01 in
+				// PENTEST-REPORT.md).
+				if innerErr = targz.CheckLimits(gCtx, bytes.NewReader(chartBytes)); innerErr != nil {
 					return innerErr
 				}
 				dependencyChart, innerErr := loader.LoadArchive(bytes.NewReader(chartBytes))
