@@ -92,20 +92,34 @@ func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Bu
 	return buf, nil
 }
 
+// RedirectPolicyError marks a fetch that was refused by the redirect policy
+// (cross-host redirect or too many hops). The caller supplied a URL whose
+// behaviour triggers the policy, so it maps to a 4xx rather than a 500
+// (see MM-05 in PENTEST-REPORT.md).
+type RedirectPolicyError struct {
+	Reason string
+}
+
+func (e *RedirectPolicyError) Error() string { return e.Reason }
+
 // sameHostRedirect is an http.Client CheckRedirect policy: it stops the redirect
 // chain as soon as the target does not have the same scheme and host as the
 // request that triggered it.
 func sameHostRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirectCount {
-		return fmt.Errorf("too many redirects while fetching %s", req.URL)
+		return &RedirectPolicyError{
+			Reason: fmt.Sprintf("too many redirects while fetching %s", req.URL),
+		}
 	}
 	if len(via) == 0 {
 		return fmt.Errorf("unexpected empty redirect chain for %s", req.URL)
 	}
 	previous := via[len(via)-1].URL
 	if req.URL.Scheme != previous.Scheme || req.URL.Host != previous.Host {
-		return fmt.Errorf("refusing redirect from %s://%s to %s://%s: redirects to other hosts are not allowed",
-			previous.Scheme, previous.Host, req.URL.Scheme, req.URL.Host)
+		return &RedirectPolicyError{
+			Reason: fmt.Sprintf("refusing redirect from %s://%s to %s://%s: redirects to other hosts are not allowed",
+				previous.Scheme, previous.Host, req.URL.Scheme, req.URL.Host),
+		}
 	}
 	return nil
 }

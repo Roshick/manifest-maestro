@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/git"
 	"github.com/Roshick/manifest-maestro/internal/repository/helmremote"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
@@ -34,6 +35,11 @@ func handleError(ctx context.Context, w http.ResponseWriter, r *http.Request, er
 
 func handleErrorWrapped(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) error {
 	switch {
+	case errors.As(err, new(*config.RedirectPolicyError)):
+		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
+			Title:  utils.Ptr("Helm repository redirect refused"),
+			Detail: utils.Ptr(err.Error()),
+		}})
 	case errors.As(err, new(*helmremote.RepositoryNotFoundError)):
 		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
 			Title:  utils.Ptr("Helm repository not found"),
