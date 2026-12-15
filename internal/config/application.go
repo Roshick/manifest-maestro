@@ -159,11 +159,11 @@ func buildHTTPProviderFromRaw(raw helmHostProviderRaw) getter.Provider {
 		schemes = []string{"http", "https"}
 	}
 	username, password := extractCredentials(raw.BasicAuth)
-	return getter.Provider{Schemes: schemes, New: func(options ...getter.Option) (getter.Getter, error) {
-		if username != "" && password != "" {
-			options = append(options, getter.WithBasicAuth(username, password))
-		}
-		return getter.NewHTTPGetter(options...)
+	return getter.Provider{Schemes: schemes, New: func(_ ...getter.Option) (getter.Getter, error) {
+		// The received options are intentionally ignored. Helm's HTTP getter
+		// follows redirects unconditionally, which lets an allow-listed host
+		// bypass the host allow-list by redirecting to an arbitrary host.
+		return newRedirectSafeHTTPGetter(username, password), nil
 	}}
 }
 

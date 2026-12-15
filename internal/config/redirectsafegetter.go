@@ -1,0 +1,100 @@
+package config
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"helm.sh/helm/v4/pkg/getter"
+)
+
+// maxRedirectCount bounds the number of redirects followed for a single request.
+const maxRedirectCount = 5
+
+// redirectSafeHTTPGetter implements getter.Getter for the HTTP(S) schemes without
+// following cross-host redirects. Helm's HTTP getter uses a plain http.Client with
+// no CheckRedirect policy, so an allow-listed chart repository can answer with a
+// redirect to an arbitrary host (e.g. a cloud metadata endpoint or a cluster-internal
+// service) and turn the host allow-list into no restriction at all. This getter only
+// follows redirects that stay on the same scheme and host, so the allow-list cannot
+// be bypassed.
+type redirectSafeHTTPGetter struct {
+	username string
+	password string
+
+	once      sync.Once
+	transport *http.Transport
+}
+
+func newRedirectSafeHTTPGetter(username, password string) *redirectSafeHTTPGetter {
+	return &redirectSafeHTTPGetter{username: username, password: password}
+}
+
+// Get fetches the content of href and returns the response body. Redirects are
+// followed at most maxRedirectCount times and only if the redirect target keeps the
+// scheme and host of the previous request.
+func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Buffer, error) {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, href, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "manifest-maestro")
+	// The credentials belong to the host the provider was configured for; the
+	// redirect policy above ensures they are never sent to a different host.
+	if g.username != "" && g.password != "" {
+		req.SetBasicAuth(g.username, g.password)
+	}
+
+	client := &http.Client{
+		Transport:     g.sharedTransport(),
+		Timeout:       getter.DefaultHTTPTimeout * time.Second,
+		CheckRedirect: sameHostRedirect,
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to fetch %s : %s", href, resp.Status)
+	}
+
+	buf := bytes.NewBuffer(nil)
+	if _, err = buf.ReadFrom(resp.Body); err != nil {
+		return nil, fmt.Errorf("failed to read response body of %s: %w", href, err)
+	}
+	return buf, nil
+}
+
+// sameHostRedirect is an http.Client CheckRedirect policy: it stops the redirect
+// chain as soon as the target does not have the same scheme and host as the
+// request that triggered it.
+func sameHostRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirectCount {
+		return fmt.Errorf("too many redirects while fetching %s", req.URL)
+	}
+	if len(via) == 0 {
+		return fmt.Errorf("unexpected empty redirect chain for %s", req.URL)
+	}
+	previous := via[len(via)-1].URL
+	if req.URL.Scheme != previous.Scheme || req.URL.Host != previous.Host {
+		return fmt.Errorf("refusing redirect from %s://%s to %s://%s: redirects to other hosts are not allowed",
+			previous.Scheme, previous.Host, req.URL.Scheme, req.URL.Host)
+	}
+	return nil
+}
+
+func (g *redirectSafeHTTPGetter) sharedTransport() *http.Transport {
+	g.once.Do(func() {
+		g.transport = &http.Transport{
+			DisableCompression: true,
+			Proxy:              http.ProxyFromEnvironment,
+			TLSClientConfig:    &tls.Config{},
+		}
+	})
+	return g.transport
+}
