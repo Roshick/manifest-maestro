@@ -51,7 +51,8 @@ func TestV1Controller_RejectsOversizedBodies(t *testing.T) {
 	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
 	body := []byte(`{"reference":{},"parameters":{"valuesFlat":["` + strings.Repeat("a", maxRequestBodySize) + `"]}}`)
 
-	require.Equal(t, http.StatusBadRequest, doRequest(r, "/rest/api/v1/helm/actions/render-chart", body, "user", "secret"))
+	// MM-05: oversized bodies must be 413, not a generic 400 decode error.
+	require.Equal(t, http.StatusRequestEntityTooLarge, doRequest(r, "/rest/api/v1/helm/actions/render-chart", body, "user", "secret"))
 }
 
 func TestV1Controller_ListChartVersionsIsRouted(t *testing.T) {
