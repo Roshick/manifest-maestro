@@ -87,11 +87,11 @@ func TestCompressAndExtract_LargerPayload(t *testing.T) {
 
 	// Create multiple files to simulate a real chart
 	files := map[string]string{
-		"Chart.yaml":                    "apiVersion: v2\nname: test\nversion: 1.0.0",
-		"values.yaml":                   "replicaCount: 1\nimage:\n  tag: latest",
-		"templates/deployment.yaml":     "kind: Deployment\napiVersion: apps/v1",
-		"templates/service.yaml":        "kind: Service\napiVersion: v1",
-		"templates/_helpers.tpl":        "{{- define \"test.name\" -}}test{{- end -}}",
+		"Chart.yaml":                     "apiVersion: v2\nname: test\nversion: 1.0.0",
+		"values.yaml":                    "replicaCount: 1\nimage:\n  tag: latest",
+		"templates/deployment.yaml":      "kind: Deployment\napiVersion: apps/v1",
+		"templates/service.yaml":         "kind: Service\napiVersion: v1",
+		"templates/_helpers.tpl":         "{{- define \"test.name\" -}}test{{- end -}}",
 		"templates/tests/test-conn.yaml": "kind: Pod\napiVersion: v1",
 	}
 
@@ -258,5 +258,3 @@ func TestExtract_RejectsUnsupportedFileType(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported type")
 }
-
-

@@ -289,6 +289,3 @@ func writeMemFile(t *testing.T, memFS *filesystem.FileSystem, path, content stri
 	require.NoError(t, err)
 	require.NoError(t, f.Close())
 }
-
-
-

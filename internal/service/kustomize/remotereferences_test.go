@@ -28,11 +28,11 @@ func TestKustomizationRenderer_Render_RejectsRemoteReferences(t *testing.T) {
 			"base/kustomization.yaml": "resources:\n  - HTTPS://example.com/r.yaml\n",
 		},
 		"globbed sub-directory": {
-			"kustomization.yaml":             "resources:\n  - overlays/*\n",
+			"kustomization.yaml":                "resources:\n  - overlays/*\n",
 			"overlays/child/kustomization.yaml": "resources:\n  - " + srv.URL + "/r.yaml\n",
 		},
 		"multi-segment glob": {
-			"kustomization.yaml": "resources:\n  - overlays/*/nested/*\n",
+			"kustomization.yaml":                         "resources:\n  - overlays/*/nested/*\n",
 			"overlays/a/nested/child/kustomization.yaml": "resources:\n  - " + srv.URL + "/r.yaml\n",
 		},
 	}

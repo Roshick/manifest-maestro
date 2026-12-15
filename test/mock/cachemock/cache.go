@@ -75,4 +75,3 @@ func (c *Cache[T]) Remove(_ context.Context, key string) error {
 func (c *Cache[T]) RemainingRetention(_ context.Context, _ string) (time.Duration, error) {
 	return 0, nil
 }
-

@@ -234,4 +234,3 @@ func TestHelmIndexCache_ParseIndex_MissingAPIVersion(t *testing.T) {
 	_, err := indexCache.parseIndex([]byte(`entries: {}`))
 	assert.Error(t, err)
 }
-
