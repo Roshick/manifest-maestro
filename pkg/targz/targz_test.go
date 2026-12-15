@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
@@ -289,4 +290,53 @@ func TestExtract_RejectsPathTraversalMembers(t *testing.T) {
 			assert.False(t, dstFS.Exists("/pwned.txt"))
 		})
 	}
+}
+
+func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("member count", func(t *testing.T) {
+		old := maxMemberCount
+		maxMemberCount = 2
+		defer func() { maxMemberCount = old }()
+
+		dstFS := filesystem.New()
+		archive := createArchive(t, map[string]string{
+			"a.txt": "aaa",
+			"b.txt": "bbb",
+			"c.txt": "ccc",
+		})
+		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "too many members")
+	})
+
+	t.Run("per-member size", func(t *testing.T) {
+		old := maxMemberSize
+		maxMemberSize = 16
+		defer func() { maxMemberSize = old }()
+
+		dstFS := filesystem.New()
+		archive := createArchive(t, map[string]string{
+			"big.txt": strings.Repeat("x", 100),
+		})
+		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exceeds per-file limit")
+	})
+
+	t.Run("total size", func(t *testing.T) {
+		old := maxTotalSize
+		maxTotalSize = 50
+		defer func() { maxTotalSize = old }()
+
+		dstFS := filesystem.New()
+		archive := createArchive(t, map[string]string{
+			"one.txt": strings.Repeat("x", 40),
+			"two.txt": strings.Repeat("y", 40),
+		})
+		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "total decompressed size")
+	})
 }

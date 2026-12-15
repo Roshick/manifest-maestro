@@ -79,6 +79,18 @@ func Compress(
 	})
 }
 
+// Limits applied while extracting an archive to bound the memory a single
+// (possibly compressed) archive can expand into; see MM-01 in PENTEST-REPORT.md.
+// They are vars rather than consts so tests can lower them cheaply.
+var (
+	// maxMemberCount caps the number of entries in a single archive.
+	maxMemberCount = 10000
+	// maxMemberSize caps the decompressed size of a single archive entry.
+	maxMemberSize int64 = 32 << 20 // 32 MiB
+	// maxTotalSize caps the total decompressed size of a single archive.
+	maxTotalSize int64 = 256 << 20 // 256 MiB
+)
+
 func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReader io.Reader, targetPath string) error {
 	if err := fileSystem.MkdirAll(targetPath); err != nil {
 		return err
@@ -96,6 +108,8 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 	tr := tar.NewReader(gzr)
 
 	var buf []byte
+	var memberCount int
+	var totalSize int64
 	for {
 		header, innerErr := tr.Next()
 		if errors.Is(innerErr, io.EOF) {
@@ -107,6 +121,11 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 
 		if err = rejectUnsafeMember(header.Name); err != nil {
 			return err
+		}
+
+		memberCount++
+		if memberCount > maxMemberCount {
+			return fmt.Errorf("failed to extract archive from '%s': too many members (limit %d)", targetPath, maxMemberCount)
 		}
 
 		filePath := fileSystem.Join(targetPath, header.Name)
@@ -122,6 +141,19 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 		case tar.TypeDir:
 			continue
 		case tar.TypeReg:
+			if header.Size > maxMemberSize {
+				return fmt.Errorf(
+					"failed to extract file '%s': decompressed size %d exceeds per-file limit %d",
+					header.Name, header.Size, maxMemberSize,
+				)
+			}
+			totalSize += header.Size
+			if totalSize > maxTotalSize {
+				return fmt.Errorf(
+					"failed to extract archive from '%s': total decompressed size %d exceeds limit %d",
+					targetPath, totalSize, maxTotalSize,
+				)
+			}
 			if buf, innerErr = extractRegularFile(fileSystem, tr, header.Size, filePath, buf); innerErr != nil {
 				return innerErr
 			}
