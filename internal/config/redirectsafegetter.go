@@ -17,6 +17,12 @@ import (
 // maxRedirectCount bounds the number of redirects followed for a single request.
 const maxRedirectCount = 5
 
+// defaultMaxResponseSize caps the response body of a single chart-repo fetch.
+// Helm's getter.DefaultMaxHTTPResponseSize is 1 GiB, which is far above what a
+// chart tarball or index ever needs and would let a hostile or misconfigured
+// repository buffer gigabytes in memory (see MM-01 in PENTEST-REPORT.md).
+var defaultMaxResponseSize uint64 = 64 << 20 // 64 MiB
+
 // redirectSafeHTTPGetter implements getter.Getter for the HTTP(S) schemes without
 // following cross-host redirects. Helm's HTTP getter uses a plain http.Client with
 // no CheckRedirect policy, so an allow-listed chart repository can answer with a
@@ -40,7 +46,7 @@ func newRedirectSafeHTTPGetter(username, password string) *redirectSafeHTTPGette
 	return &redirectSafeHTTPGetter{
 		username:        username,
 		password:        password,
-		maxResponseSize: getter.DefaultMaxHTTPResponseSize,
+		maxResponseSize: defaultMaxResponseSize,
 	}
 }
 

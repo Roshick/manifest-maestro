@@ -103,7 +103,9 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 		_, err := g.Get(srv.URL + "/big.yaml")
 		require.ErrorContains(t, err, "response body too large")
 
-		// The default limit mirrors the default Helm applies to its own HTTP getter.
-		require.Equal(t, getter.DefaultMaxHTTPResponseSize, newRedirectSafeHTTPGetter("", "").maxResponseSize)
+		// The default limit is much smaller than helm's 1 GiB getter default
+		// (decompression-bomb protection, see MM-01 in PENTEST-REPORT.md).
+		require.Equal(t, defaultMaxResponseSize, newRedirectSafeHTTPGetter("", "").maxResponseSize)
+		require.Less(t, defaultMaxResponseSize, getter.DefaultMaxHTTPResponseSize)
 	})
 }
