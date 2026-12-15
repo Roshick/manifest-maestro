@@ -95,7 +95,7 @@ type Application struct {
 	// server
 	Server *web.Server
 
-// AuthorizationFns authorize requests to the REST API and profiler, always non-nil, fail-closed
+	// AuthorizationFns authorize requests to the REST API and profiler, always non-nil, fail-closed
 	AuthorizationFns []auth.AuthorizationFn
 }
 
@@ -381,11 +381,11 @@ func (a *Application) createHealthController(_ context.Context) {
 }
 
 func (a *Application) createSwaggerController(_ context.Context) {
-	a.SwaggerCtl = controller.NewSwaggerController()
+	a.SwaggerCtl = controller.NewSwaggerController(a.AuthorizationFns)
 }
 
 func (a *Application) createMetricsController(_ context.Context) {
-	a.MetricsCtl = controller.NewMetricsController()
+	a.MetricsCtl = controller.NewMetricsController(a.AuthorizationFns)
 }
 
 func (a *Application) createProfilerController(ctx context.Context) {
@@ -418,6 +418,7 @@ func (a *Application) createServer(ctx context.Context) error {
 		server, err := web.NewServer(ctx,
 			a.ApplicationCfg.ServerAddress, a.ApplicationCfg.ServerPrimaryPort,
 			a.ApplicationCfg.ApplicationName,
+			a.ApplicationCfg.ServerMaxConcurrentRequests,
 			a.HealthCtl, a.SwaggerCtl, a.MetricsCtl, a.ProfilerCtl, a.V1Ctl,
 		)
 		if err != nil {

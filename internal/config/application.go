@@ -38,6 +38,10 @@ type ApplicationConfig struct {
 
 	ServerAddress     string `env:"SERVER_ADDRESS"`
 	ServerPrimaryPort uint   `env:"SERVER_PRIMARY_PORT" envDefault:"8080"`
+	// ServerMaxConcurrentRequests is the ceiling for the number of requests the server
+	// processes at a time. Requests beyond this ceiling are rejected with 429 instead of
+	// being queued, which prevents resource exhaustion. Must be at least 1.
+	ServerMaxConcurrentRequests int `env:"SERVER_MAX_CONCURRENT_REQUESTS" envDefault:"128"`
 
 	HelmDefaultReleaseName           string            `env:"HELM_DEFAULT_RELEASE_NAME"            envDefault:"RELEASE-NAME"`
 	HelmDefaultKubernetesNamespace   string            `env:"HELM_DEFAULT_KUBERNETES_NAMESPACE"    envDefault:"default"`
@@ -68,6 +72,9 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 	}
 	if c.AuthBasicUsername == "" || c.AuthBasicPassword == "" {
 		return fmt.Errorf("AUTH_BASIC_USERNAME and AUTH_BASIC_PASSWORD are required, the REST API is only accessible with basic authentication")
+	}
+	if c.ServerMaxConcurrentRequests < 1 {
+		return fmt.Errorf("SERVER_MAX_CONCURRENT_REQUESTS must be at least 1")
 	}
 	return nil
 }
