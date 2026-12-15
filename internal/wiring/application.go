@@ -381,11 +381,11 @@ func (a *Application) createHealthController(_ context.Context) {
 }
 
 func (a *Application) createSwaggerController(_ context.Context) {
-	a.SwaggerCtl = controller.NewSwaggerController(a.AuthorizationFns)
+	a.SwaggerCtl = controller.NewSwaggerController()
 }
 
 func (a *Application) createMetricsController(_ context.Context) {
-	a.MetricsCtl = controller.NewMetricsController(a.AuthorizationFns)
+	a.MetricsCtl = controller.NewMetricsController()
 }
 
 func (a *Application) createProfilerController(ctx context.Context) {
