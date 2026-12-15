@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"helm.sh/helm/v4/pkg/getter"
 )
 
 func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
@@ -88,5 +89,21 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 		g := newRedirectSafeHTTPGetter("", "")
 		_, err := g.Get(srv.URL + "/start")
 		require.ErrorContains(t, err, "too many redirects")
+	})
+
+	t.Run("rejects response bodies larger than the configured limit", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(strings.Repeat("x", 4096)))
+		}))
+		t.Cleanup(srv.Close)
+
+		g := newRedirectSafeHTTPGetter("", "")
+		g.maxResponseSize = 1024
+
+		_, err := g.Get(srv.URL + "/big.yaml")
+		require.ErrorContains(t, err, "response body too large")
+
+		// The default limit mirrors the default Helm applies to its own HTTP getter.
+		require.Equal(t, getter.DefaultMaxHTTPResponseSize, newRedirectSafeHTTPGetter("", "").maxResponseSize)
 	})
 }

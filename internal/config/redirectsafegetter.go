@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -26,12 +28,20 @@ type redirectSafeHTTPGetter struct {
 	username string
 	password string
 
+	// maxResponseSize caps the response body of a single fetch; oversized
+	// bodies are rejected instead of buffered in memory.
+	maxResponseSize uint64
+
 	once      sync.Once
 	transport *http.Transport
 }
 
 func newRedirectSafeHTTPGetter(username, password string) *redirectSafeHTTPGetter {
-	return &redirectSafeHTTPGetter{username: username, password: password}
+	return &redirectSafeHTTPGetter{
+		username:        username,
+		password:        password,
+		maxResponseSize: getter.DefaultMaxHTTPResponseSize,
+	}
 }
 
 // Get fetches the content of href and returns the response body. Redirects are
@@ -63,9 +73,15 @@ func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Bu
 		return nil, fmt.Errorf("failed to fetch %s : %s", href, resp.Status)
 	}
 
+	// Mirror Helm's own behaviour of refusing to buffer oversized response
+	// bodies (its error text is matched by the test below).
+	limited := io.LimitReader(resp.Body, int64(g.maxResponseSize)+1)
 	buf := bytes.NewBuffer(nil)
-	if _, err = buf.ReadFrom(resp.Body); err != nil {
+	if _, err = buf.ReadFrom(limited); err != nil {
 		return nil, fmt.Errorf("failed to read response body of %s: %w", href, err)
+	}
+	if buf.Len() > int(g.maxResponseSize) {
+		return nil, errors.New("response body too large")
 	}
 	return buf, nil
 }
