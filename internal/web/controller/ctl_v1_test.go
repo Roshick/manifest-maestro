@@ -30,7 +30,7 @@ func doRequest(r http.Handler, path string, body []byte, username string, passwo
 	return rec.Code
 }
 
-func TestV1Controller_RequiresBasicAuthIfConfigured(t *testing.T) {
+func TestV1Controller_RequiresBasicAuth(t *testing.T) {
 	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
 	path := "/rest/api/v1/helm/actions/render-chart"
 
@@ -39,19 +39,27 @@ func TestV1Controller_RequiresBasicAuthIfConfigured(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, doRequest(r, path, []byte("{"), "user", "secret"))
 }
 
-func TestV1Controller_RejectsOversizedBodies(t *testing.T) {
+func TestV1Controller_RejectsAllRequestsWithoutAuthFns(t *testing.T) {
 	r := newTestRouter(t, nil)
+	path := "/rest/api/v1/helm/actions/render-chart"
+
+	require.Equal(t, http.StatusUnauthorized, doRequest(r, path, []byte("{}"), "", ""))
+	require.Equal(t, http.StatusUnauthorized, doRequest(r, path, []byte("{}"), "user", "secret"))
+}
+
+func TestV1Controller_RejectsOversizedBodies(t *testing.T) {
+	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
 	body := []byte(`{"reference":{},"parameters":{"valuesFlat":["` + strings.Repeat("a", maxRequestBodySize) + `"]}}`)
 
-	require.Equal(t, http.StatusBadRequest, doRequest(r, "/rest/api/v1/helm/actions/render-chart", body, "", ""))
+	require.Equal(t, http.StatusBadRequest, doRequest(r, "/rest/api/v1/helm/actions/render-chart", body, "user", "secret"))
 }
 
 func TestV1Controller_ListChartVersionsIsRouted(t *testing.T) {
-	r := newTestRouter(t, nil)
+	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
 	body := []byte(`{"reference":{}}`)
 
-	status := doRequest(r, "/rest/api/v1/helm/actions/list-chart-versions", body, "", "")
-	require.NotContains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, status)
+	status := doRequest(r, "/rest/api/v1/helm/actions/list-chart-versions", body, "user", "secret")
+	require.NotContains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusUnauthorized}, status)
 }
 
 func TestProfilerController_RequiresAuth(t *testing.T) {

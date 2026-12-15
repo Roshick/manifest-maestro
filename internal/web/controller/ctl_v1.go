@@ -34,8 +34,8 @@ type Clock interface {
 	Now() time.Time
 }
 
-// NewV1Controller creates the controller for the REST API. Requests are only authorized if authFns is
-// non-empty; otherwise the API is accessible without authentication.
+// NewV1Controller creates the controller for the REST API. Requests are always authorized; if
+// authFns is empty, all requests are rejected (fail-closed).
 func NewV1Controller(
 	clock Clock,
 	authFns []auth.AuthorizationFn,
@@ -63,14 +63,12 @@ func (c *V1Controller) WireUp(_ context.Context, r chi.Router) {
 
 	r.Group(func(r chi.Router) {
 		r.Use(logging.NewRequestLoggerMiddleware(nil))
-		if len(c.authFns) > 0 {
-			r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-				AuthorizationFns: c.authFns,
-				ErrorResponse: &APIError{StatusCode: http.StatusUnauthorized, Error: openapi.Error{
-					Title: utils.Ptr("Unauthorized"),
-				}},
-			}))
-		}
+		r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
+			AuthorizationFns: c.authFns,
+			ErrorResponse: &APIError{StatusCode: http.StatusUnauthorized, Error: openapi.Error{
+				Title: utils.Ptr("Unauthorized"),
+			}},
+		}))
 		r.Use(limitRequestBodySize)
 		r.Route("/rest/api/v1", func(r chi.Router) {
 			r.Route("/helm/actions", func(r chi.Router) {
