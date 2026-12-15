@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
@@ -103,6 +105,10 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 			return innerErr
 		}
 
+		if err = rejectUnsafeMember(header.Name); err != nil {
+			return err
+		}
+
 		filePath := fileSystem.Join(targetPath, header.Name)
 		if filePath != targetPath &&
 			!strings.HasPrefix(filePath, strings.TrimSuffix(targetPath, fileSystem.Separator)+fileSystem.Separator) {
@@ -124,6 +130,29 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 		}
 	}
 
+	return nil
+}
+
+// rejectUnsafeMember rejects tar members whose names try to escape the extraction
+// directory. Absolute paths, parent-directory traversals and path-separator oddities
+// are refused up front so no caller relies solely on filesystem path cleaning
+// (defense in depth against tar-slip; see MM-08 in PENTEST-REPORT.md).
+func rejectUnsafeMember(name string) error {
+	if name == "" {
+		return fmt.Errorf("failed to extract tar member with empty name")
+	}
+	if strings.HasPrefix(name, "/") || filepath.IsAbs(name) {
+		return fmt.Errorf("failed to extract member '%s': absolute paths are not allowed", name)
+	}
+	cleaned := path.Clean(name)
+	if cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return fmt.Errorf("failed to extract member '%s': path traversal is not allowed", name)
+	}
+	for _, segment := range strings.Split(cleaned, "/") {
+		if segment == ".." {
+			return fmt.Errorf("failed to extract member '%s': path traversal is not allowed", name)
+		}
+	}
 	return nil
 }
 

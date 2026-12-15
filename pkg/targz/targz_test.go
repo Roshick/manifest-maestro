@@ -203,7 +203,7 @@ func TestExtract_RejectsPathTraversal(t *testing.T) {
 	targetPath := dstFS.Join(dstFS.Root, "target")
 	err := Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "escapes target directory")
+	assert.Contains(t, err.Error(), "path traversal is not allowed")
 
 	// The file must not have been created outside the target directory
 	assert.False(t, dstFS.Exists(dstFS.Join(dstFS.Root, "evil.txt")))
@@ -220,7 +220,7 @@ func TestExtract_RejectsNestedPathTraversal(t *testing.T) {
 	targetPath := dstFS.Join(dstFS.Root, "target")
 	err := Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "escapes target directory")
+	assert.Contains(t, err.Error(), "path traversal is not allowed")
 }
 
 func TestExtract_AllowsInternalRelativeSegments(t *testing.T) {
@@ -257,4 +257,36 @@ func TestExtract_RejectsUnsupportedFileType(t *testing.T) {
 	err := Extract(ctx, dstFS, bytes.NewReader(buf.Bytes()), dstFS.Root)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported type")
+}
+
+func TestExtract_RejectsPathTraversalMembers(t *testing.T) {
+	for _, memberName := range []string{
+		"../pwned.txt",
+		"chart/../../pwned.txt",
+		"/absolute/pwned.txt",
+	} {
+		t.Run(memberName, func(t *testing.T) {
+			ctx := context.Background()
+			dstFS := filesystem.New()
+
+			var buf bytes.Buffer
+			gzw := gzip.NewWriter(&buf)
+			tw := tar.NewWriter(gzw)
+			require.NoError(t, tw.WriteHeader(&tar.Header{
+				Name:     memberName,
+				Typeflag: tar.TypeReg,
+				Size:     4,
+				Mode:     0o644,
+			}))
+			_, err := tw.Write([]byte("evil"))
+			require.NoError(t, err)
+			require.NoError(t, tw.Close())
+			require.NoError(t, gzw.Close())
+
+			err = Extract(ctx, dstFS, bytes.NewReader(buf.Bytes()), dstFS.Root)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), memberName)
+			assert.False(t, dstFS.Exists("/pwned.txt"))
+		})
+	}
 }
