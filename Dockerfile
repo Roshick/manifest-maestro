@@ -19,4 +19,7 @@ FROM scratch
 COPY --from=build /app/main /main
 COPY --from=build /etc/ssl/certs /etc/ssl/certs
 
+# MM-09: run as a non-root user instead of uid 0.
+USER 1000:1000
+
 ENTRYPOINT ["/main"]
