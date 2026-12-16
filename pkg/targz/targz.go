@@ -80,7 +80,7 @@ func Compress(
 }
 
 // Limits applied while extracting an archive to bound the memory a single
-// (possibly compressed) archive can expand into; see MM-01 in PENTEST-REPORT.md.
+// (possibly compressed) archive can expand into.
 // They are vars rather than consts so tests can lower them cheaply.
 var (
 	// maxMemberCount caps the number of entries in a single archive.
@@ -169,7 +169,7 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 // anything and applies the same member-count, per-member-size and total-size
 // limits as Extract. Callers that hand an archive to another extractor (e.g.
 // helm's loader.LoadArchive) can validate it beforehand so a decompression
-// bomb cannot expand into gigabytes of memory (see MM-01 in PENTEST-REPORT.md).
+// bomb cannot expand into gigabytes of memory.
 func CheckLimits(ctx context.Context, sourceReader io.Reader) error {
 	gzr, err := gzip.NewReader(sourceReader)
 	if err != nil {
@@ -220,7 +220,7 @@ func CheckLimits(ctx context.Context, sourceReader io.Reader) error {
 // rejectUnsafeMember rejects tar members whose names try to escape the extraction
 // directory. Absolute paths, parent-directory traversals and path-separator oddities
 // are refused up front so no caller relies solely on filesystem path cleaning
-// (defense in depth against tar-slip; see MM-08 in PENTEST-REPORT.md).
+// (defense in depth against tar-slip).
 func rejectUnsafeMember(name string) error {
 	if name == "" {
 		return fmt.Errorf("failed to extract tar member with empty name")

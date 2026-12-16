@@ -76,9 +76,8 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 	if c.ServerMaxConcurrentRequests < 1 {
 		return fmt.Errorf("SERVER_MAX_CONCURRENT_REQUESTS must be at least 1")
 	}
-	// MM-06: GitHub credentials are required. Without them the server used to
-	// start happily and later failed requests with opaque 500s ("missing public
-	// modulus"). Fail fast at startup instead.
+	// GitHub credentials are required. Without them requests would fail later
+	// with opaque 500s ("missing public modulus"). Fail fast at startup instead.
 	if c.GitHubAppID <= 0 || c.GitHubAppInstallationID <= 0 || c.GitHubAppPrivateKey.N == nil {
 		return fmt.Errorf("GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY are required for GitHub chart sources")
 	}

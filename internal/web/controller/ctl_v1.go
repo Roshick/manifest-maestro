@@ -149,7 +149,7 @@ func (c *V1Controller) kustomizeRenderKustomization(w http.ResponseWriter, r *ht
 
 func limitRequestBodySize(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// MM-05: enforce the limit here instead of via http.MaxBytesReader.
+		// Enforce the limit here instead of via http.MaxBytesReader.
 		// A MaxBytesReader violation surfaces as a generic JSON decode error,
 		// which the request-body middleware renders as 400 "Malformed body".
 		// Oversized bodies are now rejected with a proper 413 before the body

@@ -17,7 +17,7 @@ func encodePrivateKeyPEM(key *rsa.PrivateKey) string {
 	}))
 }
 
-// MM-06: the application must refuse to start without GitHub credentials.
+// The application must refuse to start without GitHub credentials.
 func TestObtainValuesFromEnv_RequiresGitHubAppConfig(t *testing.T) {
 	t.Setenv("AUTH_BASIC_USERNAME", "user")
 	t.Setenv("AUTH_BASIC_PASSWORD", "secret")

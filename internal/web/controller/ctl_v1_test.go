@@ -51,7 +51,7 @@ func TestV1Controller_RejectsOversizedBodies(t *testing.T) {
 	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
 	body := []byte(`{"reference":{},"parameters":{"valuesFlat":["` + strings.Repeat("a", maxRequestBodySize) + `"]}}`)
 
-	// MM-05: oversized bodies must be 413, not a generic 400 decode error.
+	// Oversized bodies must be 413, not a generic 400 decode error.
 	require.Equal(t, http.StatusRequestEntityTooLarge, doRequest(r, "/rest/api/v1/helm/actions/render-chart", body, "user", "secret"))
 }
 
@@ -59,7 +59,7 @@ func TestV1Controller_ListChartVersionsIsNotRouted(t *testing.T) {
 	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
 	body := []byte(`{"reference":{}}`)
 
-	// MM-03: the unimplemented stub endpoints were removed from the API.
+	// The unimplemented stub endpoints were removed from the API.
 	require.Equal(t, http.StatusNotFound, doRequest(r, "/rest/api/v1/helm/actions/list-chart-versions", body, "user", "secret"))
 	require.Equal(t, http.StatusNotFound, doRequest(r, "/rest/api/v1/helm/actions/list-charts", body, "user", "secret"))
 }

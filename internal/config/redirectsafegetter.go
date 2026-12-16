@@ -20,7 +20,7 @@ const maxRedirectCount = 5
 // defaultMaxResponseSize caps the response body of a single chart-repo fetch.
 // Helm's getter.DefaultMaxHTTPResponseSize is 1 GiB, which is far above what a
 // chart tarball or index ever needs and would let a hostile or misconfigured
-// repository buffer gigabytes in memory (see MM-01 in PENTEST-REPORT.md).
+// repository buffer gigabytes in memory.
 var defaultMaxResponseSize uint64 = 64 << 20 // 64 MiB
 
 // redirectSafeHTTPGetter implements getter.Getter for the HTTP(S) schemes without
@@ -94,8 +94,7 @@ func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Bu
 
 // RedirectPolicyError marks a fetch that was refused by the redirect policy
 // (cross-host redirect or too many hops). The caller supplied a URL whose
-// behaviour triggers the policy, so it maps to a 4xx rather than a 500
-// (see MM-05 in PENTEST-REPORT.md).
+// behaviour triggers the policy, so it maps to a 4xx rather than a 500.
 type RedirectPolicyError struct {
 	Reason string
 }

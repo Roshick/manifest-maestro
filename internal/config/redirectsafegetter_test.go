@@ -104,7 +104,7 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 		require.ErrorContains(t, err, "response body too large")
 
 		// The default limit is much smaller than helm's 1 GiB getter default
-		// (decompression-bomb protection, see MM-01 in PENTEST-REPORT.md).
+		// (decompression-bomb protection).
 		require.Equal(t, defaultMaxResponseSize, newRedirectSafeHTTPGetter("", "").maxResponseSize)
 		require.Less(t, defaultMaxResponseSize, getter.DefaultMaxHTTPResponseSize)
 	})

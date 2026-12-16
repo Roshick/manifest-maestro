@@ -80,9 +80,9 @@ func handleErrorWrapped(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			Title:  utils.Ptr("Helm chart reference invalid"),
 			Detail: utils.Ptr(err.Error()),
 		}})
-	// MM-04: the wrapped errors below can contain internal details such as
-	// resolved filesystem paths. Log them server-side and return a generic
-	// message to the client instead of reflecting err.Error().
+	// The wrapped errors below can contain internal details such as resolved
+	// filesystem paths. Log them server-side and return a generic message to
+	// the client instead of reflecting err.Error().
 	case errors.As(err, new(*helm.ChartBuildError)):
 		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("helm chart build failed")
 		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{

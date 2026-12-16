@@ -65,8 +65,9 @@ func (p *ChartProvider) getHelmChartFromGitRepositoryPathReference(
 		if fileSystem.IsAbs(*reference.Path) {
 			return nil, fmt.Errorf("git source path cannot be absolute")
 		}
-		// MM-07: reject traversal segments so the path cannot escape the
-		// repository checkout (same rule as targz's rejectUnsafeMember).
+		// Reject traversal segments so the path cannot reference anything
+		// outside the requested subdirectory (same rule as targz's
+		// rejectUnsafeMember).
 		for _, segment := range strings.Split(filepath.ToSlash(*reference.Path), "/") {
 			if segment == ".." {
 				return nil, fmt.Errorf("git source path cannot contain '..' segments: path traversal is not allowed")
@@ -191,8 +192,7 @@ func (p *ChartProvider) buildChart(
 				}
 				// LoadArchive expands the chart into memory without the
 				// bounds targz.Extract applies, so validate the decompressed
-				// size first (decompression-bomb protection, see MM-01 in
-				// PENTEST-REPORT.md).
+				// size first (decompression-bomb protection).
 				if innerErr = targz.CheckLimits(gCtx, bytes.NewReader(chartBytes)); innerErr != nil {
 					return innerErr
 				}
