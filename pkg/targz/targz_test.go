@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
@@ -87,11 +88,11 @@ func TestCompressAndExtract_LargerPayload(t *testing.T) {
 
 	// Create multiple files to simulate a real chart
 	files := map[string]string{
-		"Chart.yaml":                    "apiVersion: v2\nname: test\nversion: 1.0.0",
-		"values.yaml":                   "replicaCount: 1\nimage:\n  tag: latest",
-		"templates/deployment.yaml":     "kind: Deployment\napiVersion: apps/v1",
-		"templates/service.yaml":        "kind: Service\napiVersion: v1",
-		"templates/_helpers.tpl":        "{{- define \"test.name\" -}}test{{- end -}}",
+		"Chart.yaml":                     "apiVersion: v2\nname: test\nversion: 1.0.0",
+		"values.yaml":                    "replicaCount: 1\nimage:\n  tag: latest",
+		"templates/deployment.yaml":      "kind: Deployment\napiVersion: apps/v1",
+		"templates/service.yaml":         "kind: Service\napiVersion: v1",
+		"templates/_helpers.tpl":         "{{- define \"test.name\" -}}test{{- end -}}",
 		"templates/tests/test-conn.yaml": "kind: Pod\napiVersion: v1",
 	}
 
@@ -203,7 +204,7 @@ func TestExtract_RejectsPathTraversal(t *testing.T) {
 	targetPath := dstFS.Join(dstFS.Root, "target")
 	err := Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "escapes target directory")
+	assert.Contains(t, err.Error(), "path traversal is not allowed")
 
 	// The file must not have been created outside the target directory
 	assert.False(t, dstFS.Exists(dstFS.Join(dstFS.Root, "evil.txt")))
@@ -220,7 +221,7 @@ func TestExtract_RejectsNestedPathTraversal(t *testing.T) {
 	targetPath := dstFS.Join(dstFS.Root, "target")
 	err := Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "escapes target directory")
+	assert.Contains(t, err.Error(), "path traversal is not allowed")
 }
 
 func TestExtract_AllowsInternalRelativeSegments(t *testing.T) {
@@ -259,4 +260,107 @@ func TestExtract_RejectsUnsupportedFileType(t *testing.T) {
 	assert.Contains(t, err.Error(), "unsupported type")
 }
 
+func TestExtract_RejectsPathTraversalMembers(t *testing.T) {
+	for _, memberName := range []string{
+		"../pwned.txt",
+		"chart/../../pwned.txt",
+		"/absolute/pwned.txt",
+	} {
+		t.Run(memberName, func(t *testing.T) {
+			ctx := context.Background()
+			dstFS := filesystem.New()
 
+			var buf bytes.Buffer
+			gzw := gzip.NewWriter(&buf)
+			tw := tar.NewWriter(gzw)
+			require.NoError(t, tw.WriteHeader(&tar.Header{
+				Name:     memberName,
+				Typeflag: tar.TypeReg,
+				Size:     4,
+				Mode:     0o644,
+			}))
+			_, err := tw.Write([]byte("evil"))
+			require.NoError(t, err)
+			require.NoError(t, tw.Close())
+			require.NoError(t, gzw.Close())
+
+			err = Extract(ctx, dstFS, bytes.NewReader(buf.Bytes()), dstFS.Root)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), memberName)
+			assert.False(t, dstFS.Exists("/pwned.txt"))
+		})
+	}
+}
+
+func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("member count", func(t *testing.T) {
+		old := maxMemberCount
+		maxMemberCount = 2
+		defer func() { maxMemberCount = old }()
+
+		dstFS := filesystem.New()
+		archive := createArchive(t, map[string]string{
+			"a.txt": "aaa",
+			"b.txt": "bbb",
+			"c.txt": "ccc",
+		})
+		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "too many members")
+	})
+
+	t.Run("per-member size", func(t *testing.T) {
+		old := maxMemberSize
+		maxMemberSize = 16
+		defer func() { maxMemberSize = old }()
+
+		dstFS := filesystem.New()
+		archive := createArchive(t, map[string]string{
+			"big.txt": strings.Repeat("x", 100),
+		})
+		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exceeds per-file limit")
+	})
+
+	t.Run("total size", func(t *testing.T) {
+		old := maxTotalSize
+		maxTotalSize = 50
+		defer func() { maxTotalSize = old }()
+
+		dstFS := filesystem.New()
+		archive := createArchive(t, map[string]string{
+			"one.txt": strings.Repeat("x", 40),
+			"two.txt": strings.Repeat("y", 40),
+		})
+		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "total decompressed size")
+	})
+}
+
+func TestCheckLimits_EnforcesDecompressionLimits(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("member size", func(t *testing.T) {
+		old := maxMemberSize
+		maxMemberSize = 16
+		defer func() { maxMemberSize = old }()
+
+		archive := createArchive(t, map[string]string{
+			"big.txt": strings.Repeat("x", 100),
+		})
+		err := CheckLimits(ctx, bytes.NewReader(archive))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exceeds per-file limit")
+	})
+
+	t.Run("valid archive", func(t *testing.T) {
+		archive := createArchive(t, map[string]string{
+			"ok.txt": "fine",
+		})
+		require.NoError(t, CheckLimits(ctx, bytes.NewReader(archive)))
+	})
+}

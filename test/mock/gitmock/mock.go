@@ -165,5 +165,3 @@ func copyFile(srcPath string, dstRelPath string, fs billy.Filesystem) error {
 	_, err = io.Copy(dst, src)
 	return err
 }
-
-

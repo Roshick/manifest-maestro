@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"time"
 
@@ -34,8 +36,8 @@ type Clock interface {
 	Now() time.Time
 }
 
-// NewV1Controller creates the controller for the REST API. Requests are only authorized if authFns is
-// non-empty; otherwise the API is accessible without authentication.
+// NewV1Controller creates the controller for the REST API. Requests are always authorized; if
+// authFns is empty, all requests are rejected (fail-closed).
 func NewV1Controller(
 	clock Clock,
 	authFns []auth.AuthorizationFn,
@@ -63,21 +65,15 @@ func (c *V1Controller) WireUp(_ context.Context, r chi.Router) {
 
 	r.Group(func(r chi.Router) {
 		r.Use(logging.NewRequestLoggerMiddleware(nil))
-		if len(c.authFns) > 0 {
-			r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-				AuthorizationFns: c.authFns,
-				ErrorResponse: &APIError{StatusCode: http.StatusUnauthorized, Error: openapi.Error{
-					Title: utils.Ptr("Unauthorized"),
-				}},
-			}))
-		}
+		r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
+			AuthorizationFns: c.authFns,
+			ErrorResponse: &APIError{StatusCode: http.StatusUnauthorized, Error: openapi.Error{
+				Title: utils.Ptr("Unauthorized"),
+			}},
+		}))
 		r.Use(limitRequestBodySize)
 		r.Route("/rest/api/v1", func(r chi.Router) {
 			r.Route("/helm/actions", func(r chi.Router) {
-				r.With(validation.NewContextRequestBodyMiddleware[openapi.HelmListChartsAction](malformedBodyOptions)).
-					Post("/list-charts", c.helmActionsListCharts)
-				r.With(validation.NewContextRequestBodyMiddleware[openapi.HelmListChartVersionsAction](malformedBodyOptions)).
-					Post("/list-chart-versions", c.helmActionsListChartVersions)
 				r.With(validation.NewContextRequestBodyMiddleware[openapi.HelmGetChartMetadataAction](malformedBodyOptions)).
 					Post("/get-chart-metadata", c.helmActionsGetChartMetadata)
 				r.With(validation.NewContextRequestBodyMiddleware[openapi.HelmRenderChartAction](malformedBodyOptions)).
@@ -89,30 +85,6 @@ func (c *V1Controller) WireUp(_ context.Context, r chi.Router) {
 			})
 		})
 	})
-}
-
-func (c *V1Controller) helmActionsListCharts(w http.ResponseWriter, r *http.Request) {
-	// ctx := r.Context()
-
-	// action := validation.RequestBodyFromContext[openapi.HelmListChartsAction](ctx)
-
-	if err := render.Render(w, r, &APIError{StatusCode: http.StatusInternalServerError, Error: openapi.Error{
-		Title: utils.Ptr("Internal server error"),
-	}}); err != nil {
-		panic(err)
-	}
-}
-
-func (c *V1Controller) helmActionsListChartVersions(w http.ResponseWriter, r *http.Request) {
-	// ctx := r.Context()
-
-	// action := validation.RequestBodyFromContext[openapi.HelmListChartVersionsAction](ctx)
-
-	if err := render.Render(w, r, &APIError{StatusCode: http.StatusInternalServerError, Error: openapi.Error{
-		Title: utils.Ptr("Internal server error"),
-	}}); err != nil {
-		panic(err)
-	}
 }
 
 func (c *V1Controller) helmActionsGetChartMetadata(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +149,22 @@ func (c *V1Controller) kustomizeRenderKustomization(w http.ResponseWriter, r *ht
 
 func limitRequestBodySize(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
+		// Enforce the limit here instead of via http.MaxBytesReader.
+		// A MaxBytesReader violation surfaces as a generic JSON decode error,
+		// which the request-body middleware renders as 400 "Malformed body".
+		// Oversized bodies are now rejected with a proper 413 before the body
+		// is decoded.
+		buf, readErr := io.ReadAll(io.LimitReader(r.Body, maxRequestBodySize+1))
+		if readErr == nil && len(buf) > maxRequestBodySize {
+			render.Render(w, r, &APIError{
+				StatusCode: http.StatusRequestEntityTooLarge,
+				Error: openapi.Error{
+					Title: utils.Ptr("Payload Too Large"),
+				},
+			})
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(buf))
 		next.ServeHTTP(w, r)
 	})
 }

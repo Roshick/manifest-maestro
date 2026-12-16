@@ -1,7 +1,10 @@
 package kustomize
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -41,11 +44,68 @@ func rejectRemoteReferences(fileSystem *filesystem.FileSystem, rootPath string) 
 				if err = check(subDir); err != nil {
 					return err
 				}
+				continue
+			}
+			if !strings.ContainsAny(path, "*?[") {
+				// plain file reference, no kustomization to descend into
+				continue
+			}
+			// the reference is a glob pattern; kustomize resolves it to matching files
+			// and directories, so expand it and check every matched directory
+			matches, globErr := globMatches(fileSystem, dir, path)
+			if globErr != nil {
+				return fmt.Errorf("failed to expand kustomization reference '%s' in '%s': %w", path, filePath, globErr)
+			}
+			for _, match := range matches {
+				if !fileSystem.IsDir(match) {
+					continue
+				}
+				if err = check(match); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
 	}
 	return check(rootPath)
+}
+
+// globMatches expands a glob pattern relative to baseDir and returns the matching paths.
+// Unlike fileSystem.Glob, directories are included in the result, so nested kustomizations
+// below a matched directory are discovered. Patterns may span multiple segments, e.g.
+// "overlays/*/nested/*"; non-existing intermediate directories contribute no matches.
+func globMatches(fileSystem *filesystem.FileSystem, baseDir, pattern string) ([]string, error) {
+	segments := strings.Split(filepath.ToSlash(pattern), "/")
+	matches := []string{baseDir}
+	for _, segment := range segments {
+		if segment == "" || segment == "." {
+			continue
+		}
+		var next []string
+		for _, match := range matches {
+			entries, err := fileSystem.ReadDir(match)
+			if err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				return nil, err
+			}
+			for _, entry := range entries {
+				matched, matchErr := filepath.Match(segment, entry)
+				if matchErr != nil {
+					return nil, matchErr
+				}
+				if matched {
+					next = append(next, fileSystem.Join(match, entry))
+				}
+			}
+		}
+		matches = next
+		if len(matches) == 0 {
+			break
+		}
+	}
+	return matches, nil
 }
 
 func readKustomization(fileSystem *filesystem.FileSystem, dir string) (*types.Kustomization, string, error) {

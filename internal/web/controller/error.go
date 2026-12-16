@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/git"
 	"github.com/Roshick/manifest-maestro/internal/repository/helmremote"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
@@ -34,6 +35,11 @@ func handleError(ctx context.Context, w http.ResponseWriter, r *http.Request, er
 
 func handleErrorWrapped(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) error {
 	switch {
+	case errors.As(err, new(*config.RedirectPolicyError)):
+		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
+			Title:  utils.Ptr("Helm repository redirect refused"),
+			Detail: utils.Ptr(err.Error()),
+		}})
 	case errors.As(err, new(*helmremote.RepositoryNotFoundError)):
 		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
 			Title:  utils.Ptr("Helm repository not found"),
@@ -74,20 +80,23 @@ func handleErrorWrapped(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			Title:  utils.Ptr("Helm chart reference invalid"),
 			Detail: utils.Ptr(err.Error()),
 		}})
+	// The wrapped errors below can contain internal details such as resolved
+	// filesystem paths. Log them server-side and return a generic message to
+	// the client instead of reflecting err.Error().
 	case errors.As(err, new(*helm.ChartBuildError)):
+		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("helm chart build failed")
 		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Failed to build Helm chart"),
-			Detail: utils.Ptr(err.Error()),
+			Title: utils.Ptr("Failed to build Helm chart"),
 		}})
 	case errors.As(err, new(*helm.ChartRenderError)):
+		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("helm chart render failed")
 		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Failed to render Helm chart"),
-			Detail: utils.Ptr(err.Error()),
+			Title: utils.Ptr("Failed to render Helm chart"),
 		}})
 	case errors.As(err, new(*kustomize.KustomizationRenderError)):
+		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("kustomize render failed")
 		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Failed to render Kustomize kustomization"),
-			Detail: utils.Ptr(err.Error()),
+			Title: utils.Ptr("Failed to render Kustomize kustomization"),
 		}})
 	default:
 		aulogging.Logger.Ctx(ctx).Error().WithErr(err).Printf("unhandled error occurred")

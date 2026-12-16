@@ -13,6 +13,7 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
+	"github.com/Roshick/manifest-maestro/pkg/targz"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"golang.org/x/sync/errgroup"
 	"helm.sh/helm/v4/pkg/chart/loader/archive"
@@ -63,6 +64,14 @@ func (p *ChartProvider) getHelmChartFromGitRepositoryPathReference(
 	if !utils.IsEmpty(reference.Path) {
 		if fileSystem.IsAbs(*reference.Path) {
 			return nil, fmt.Errorf("git source path cannot be absolute")
+		}
+		// Reject traversal segments so the path cannot reference anything
+		// outside the requested subdirectory (same rule as targz's
+		// rejectUnsafeMember).
+		for _, segment := range strings.Split(filepath.ToSlash(*reference.Path), "/") {
+			if segment == ".." {
+				return nil, fmt.Errorf("git source path cannot contain '..' segments: path traversal is not allowed")
+			}
 		}
 		targetPath = fileSystem.Join(targetPath, *reference.Path)
 	}
@@ -179,6 +188,12 @@ func (p *ChartProvider) buildChart(
 					ChartVersion:  utils.Ptr(dep.dependency.Version),
 				})
 				if innerErr != nil {
+					return innerErr
+				}
+				// LoadArchive expands the chart into memory without the
+				// bounds targz.Extract applies, so validate the decompressed
+				// size first (decompression-bomb protection).
+				if innerErr = targz.CheckLimits(gCtx, bytes.NewReader(chartBytes)); innerErr != nil {
 					return innerErr
 				}
 				dependencyChart, innerErr := loader.LoadArchive(bytes.NewReader(chartBytes))

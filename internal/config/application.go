@@ -38,6 +38,10 @@ type ApplicationConfig struct {
 
 	ServerAddress     string `env:"SERVER_ADDRESS"`
 	ServerPrimaryPort uint   `env:"SERVER_PRIMARY_PORT" envDefault:"8080"`
+	// ServerMaxConcurrentRequests is the ceiling for the number of requests the server
+	// processes at a time. Requests beyond this ceiling are rejected with 429 instead of
+	// being queued, which prevents resource exhaustion. Must be at least 1.
+	ServerMaxConcurrentRequests int `env:"SERVER_MAX_CONCURRENT_REQUESTS" envDefault:"128"`
 
 	HelmDefaultReleaseName           string            `env:"HELM_DEFAULT_RELEASE_NAME"            envDefault:"RELEASE-NAME"`
 	HelmDefaultKubernetesNamespace   string            `env:"HELM_DEFAULT_KUBERNETES_NAMESPACE"    envDefault:"default"`
@@ -48,7 +52,8 @@ type ApplicationConfig struct {
 	GitHubAppInstallationID int64          `env:"GITHUB_APP_INSTALLATION_ID"`
 	GitHubAppPrivateKey     rsa.PrivateKey `env:"GITHUB_APP_PRIVATE_KEY"`
 
-	// AuthBasicUsername and AuthBasicPassword enable basic authentication for the REST API if both are set.
+	// AuthBasicUsername and AuthBasicPassword are required and enable basic authentication for the REST API
+	// and the profiler. The application refuses to start without them.
 	AuthBasicUsername string `env:"AUTH_BASIC_USERNAME"`
 	AuthBasicPassword string `env:"AUTH_BASIC_PASSWORD"`
 
@@ -65,8 +70,16 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 	if err := c.parseEnv(); err != nil {
 		return err
 	}
-	if (c.AuthBasicUsername == "") != (c.AuthBasicPassword == "") {
-		return fmt.Errorf("AUTH_BASIC_USERNAME and AUTH_BASIC_PASSWORD must either both be set or both be empty")
+	if c.AuthBasicUsername == "" || c.AuthBasicPassword == "" {
+		return fmt.Errorf("AUTH_BASIC_USERNAME and AUTH_BASIC_PASSWORD are required, the REST API is only accessible with basic authentication")
+	}
+	if c.ServerMaxConcurrentRequests < 1 {
+		return fmt.Errorf("SERVER_MAX_CONCURRENT_REQUESTS must be at least 1")
+	}
+	// GitHub credentials are required. Without them requests would fail later
+	// with opaque 500s ("missing public modulus"). Fail fast at startup instead.
+	if c.GitHubAppID <= 0 || c.GitHubAppInstallationID <= 0 || c.GitHubAppPrivateKey.N == nil {
+		return fmt.Errorf("GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY are required for GitHub chart sources")
 	}
 	return nil
 }
@@ -158,11 +171,11 @@ func buildHTTPProviderFromRaw(raw helmHostProviderRaw) getter.Provider {
 		schemes = []string{"http", "https"}
 	}
 	username, password := extractCredentials(raw.BasicAuth)
-	return getter.Provider{Schemes: schemes, New: func(options ...getter.Option) (getter.Getter, error) {
-		if username != "" && password != "" {
-			options = append(options, getter.WithBasicAuth(username, password))
-		}
-		return getter.NewHTTPGetter(options...)
+	return getter.Provider{Schemes: schemes, New: func(_ ...getter.Option) (getter.Getter, error) {
+		// The received options are intentionally ignored. Helm's HTTP getter
+		// follows redirects unconditionally, which lets an allow-listed host
+		// bypass the host allow-list by redirecting to an arbitrary host.
+		return newRedirectSafeHTTPGetter(username, password), nil
 	}}
 }
 

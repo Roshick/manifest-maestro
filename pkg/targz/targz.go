@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
@@ -77,6 +79,18 @@ func Compress(
 	})
 }
 
+// Limits applied while extracting an archive to bound the memory a single
+// (possibly compressed) archive can expand into.
+// They are vars rather than consts so tests can lower them cheaply.
+var (
+	// maxMemberCount caps the number of entries in a single archive.
+	maxMemberCount = 10000
+	// maxMemberSize caps the decompressed size of a single archive entry.
+	maxMemberSize int64 = 32 << 20 // 32 MiB
+	// maxTotalSize caps the total decompressed size of a single archive.
+	maxTotalSize int64 = 256 << 20 // 256 MiB
+)
+
 func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReader io.Reader, targetPath string) error {
 	if err := fileSystem.MkdirAll(targetPath); err != nil {
 		return err
@@ -94,6 +108,8 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 	tr := tar.NewReader(gzr)
 
 	var buf []byte
+	var memberCount int
+	var totalSize int64
 	for {
 		header, innerErr := tr.Next()
 		if errors.Is(innerErr, io.EOF) {
@@ -101,6 +117,15 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 		}
 		if innerErr != nil {
 			return innerErr
+		}
+
+		if err = rejectUnsafeMember(header.Name); err != nil {
+			return err
+		}
+
+		memberCount++
+		if memberCount > maxMemberCount {
+			return fmt.Errorf("failed to extract archive from '%s': too many members (limit %d)", targetPath, maxMemberCount)
 		}
 
 		filePath := fileSystem.Join(targetPath, header.Name)
@@ -116,6 +141,19 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 		case tar.TypeDir:
 			continue
 		case tar.TypeReg:
+			if header.Size > maxMemberSize {
+				return fmt.Errorf(
+					"failed to extract file '%s': decompressed size %d exceeds per-file limit %d",
+					header.Name, header.Size, maxMemberSize,
+				)
+			}
+			totalSize += header.Size
+			if totalSize > maxTotalSize {
+				return fmt.Errorf(
+					"failed to extract archive from '%s': total decompressed size %d exceeds limit %d",
+					targetPath, totalSize, maxTotalSize,
+				)
+			}
 			if buf, innerErr = extractRegularFile(fileSystem, tr, header.Size, filePath, buf); innerErr != nil {
 				return innerErr
 			}
@@ -124,6 +162,81 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 		}
 	}
 
+	return nil
+}
+
+// CheckLimits reads through a gzip-compressed tar archive without extracting
+// anything and applies the same member-count, per-member-size and total-size
+// limits as Extract. Callers that hand an archive to another extractor (e.g.
+// helm's loader.LoadArchive) can validate it beforehand so a decompression
+// bomb cannot expand into gigabytes of memory.
+func CheckLimits(ctx context.Context, sourceReader io.Reader) error {
+	gzr, err := gzip.NewReader(sourceReader)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if innerErr := gzr.Close(); innerErr != nil {
+			aulogging.Logger.Ctx(ctx).Warn().WithErr(innerErr).Printf("failed to close gzip reader")
+		}
+	}()
+	tr := tar.NewReader(gzr)
+
+	var memberCount int
+	var totalSize int64
+	for {
+		header, innerErr := tr.Next()
+		if errors.Is(innerErr, io.EOF) {
+			break
+		}
+		if innerErr != nil {
+			return innerErr
+		}
+
+		memberCount++
+		if memberCount > maxMemberCount {
+			return fmt.Errorf("failed to check archive: too many members (limit %d)", maxMemberCount)
+		}
+		switch header.Typeflag {
+		case tar.TypeReg:
+			if header.Size > maxMemberSize {
+				return fmt.Errorf(
+					"failed to check archive: file '%s' decompressed size %d exceeds per-file limit %d",
+					header.Name, header.Size, maxMemberSize,
+				)
+			}
+			totalSize += header.Size
+			if totalSize > maxTotalSize {
+				return fmt.Errorf(
+					"failed to check archive: total decompressed size %d exceeds limit %d",
+					totalSize, maxTotalSize,
+				)
+			}
+		}
+	}
+	return nil
+}
+
+// rejectUnsafeMember rejects tar members whose names try to escape the extraction
+// directory. Absolute paths, parent-directory traversals and path-separator oddities
+// are refused up front so no caller relies solely on filesystem path cleaning
+// (defense in depth against tar-slip).
+func rejectUnsafeMember(name string) error {
+	if name == "" {
+		return fmt.Errorf("failed to extract tar member with empty name")
+	}
+	if strings.HasPrefix(name, "/") || filepath.IsAbs(name) {
+		return fmt.Errorf("failed to extract member '%s': absolute paths are not allowed", name)
+	}
+	cleaned := path.Clean(name)
+	if cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return fmt.Errorf("failed to extract member '%s': path traversal is not allowed", name)
+	}
+	for _, segment := range strings.Split(cleaned, "/") {
+		if segment == ".." {
+			return fmt.Errorf("failed to extract member '%s': path traversal is not allowed", name)
+		}
+	}
 	return nil
 }
 

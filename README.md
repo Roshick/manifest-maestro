@@ -142,7 +142,7 @@ Application (from `ApplicationConfig`):
 - `SYNCHRONIZATION_METHOD` (`MEMORY` | `REDIS`)
 - `SYNCHRONIZATION_REDIS_URL` (e.g. `redis://localhost:6379`)
 - `SYNCHRONIZATION_REDIS_PASSWORD`
-- `AUTH_BASIC_USERNAME`, `AUTH_BASIC_PASSWORD` – enable basic authentication for the REST API (both or none)
+- `AUTH_BASIC_USERNAME`, `AUTH_BASIC_PASSWORD` – basic authentication for the REST API and the profiler (required, the application fails to start without them)
 
 Logging (from `LoggingConfig`):
 - `LOG_STYLE` (`PLAIN` | `JSON`)
@@ -236,10 +236,8 @@ Error sample (chart not found): returns JSON:
 ## Endpoints Summary
 - `GET /health/liveness`, `GET /health/readiness`
 - `GET /metrics`
-- `GET /debug/*` (pprof profiler, requires basic authentication; unavailable if `AUTH_BASIC_*` is not set)
+- `GET /debug/*` (pprof profiler, requires basic authentication)
 - `GET /swagger-ui/*` (Swagger UI assets & OpenAPI spec)
-- `POST /rest/api/v1/helm/actions/list-charts` (currently returns 500 – roadmap item)
-- `POST /rest/api/v1/helm/actions/list-chart-versions` (currently returns 500 – roadmap item)
 - `POST /rest/api/v1/helm/actions/get-chart-metadata`
 - `POST /rest/api/v1/helm/actions/render-chart`
 - `POST /rest/api/v1/kustomize/actions/render-kustomization`
@@ -260,7 +258,7 @@ CRDs & hooks included by default; disable with `{"includeCRDs": false}` or `{"in
 
 ## Security Considerations
 - GitHub App private key loaded via `GITHUB_APP_PRIVATE_KEY` (ensure proper secret management)
-- REST API (`/rest/api/v1/*`) requires basic authentication if `AUTH_BASIC_USERNAME` and `AUTH_BASIC_PASSWORD` are set; without them it is unauthenticated and must not be reachable by untrusted clients
+- REST API (`/rest/api/v1/*`) requires basic authentication; `AUTH_BASIC_USERNAME` and `AUTH_BASIC_PASSWORD` are mandatory and the application refuses to start without them (fail-closed)
 - No CORS headers are sent, browsers cannot read API responses cross-origin
 - Request bodies are limited to 32 MiB
 - Input validation for request bodies (schema enforcement & malformed body handling)
@@ -306,7 +304,6 @@ Update OpenAPI (external module `manifest-maestro-api`): bump version in `go.mod
 - Potential future optimization: parallel fetch of Helm dependencies not already embedded
 
 ## Roadmap
-- Implement `/helm/actions/list-charts`
 - Manual cache invalidation endpoints
 - Configurable TTLs via environment
 - RBAC / API tokens

@@ -95,7 +95,7 @@ type Application struct {
 	// server
 	Server *web.Server
 
-	// AuthorizationFns authorize requests to the REST API and profiler, nil if authentication is disabled
+	// AuthorizationFns authorize requests to the REST API and profiler, always non-nil, fail-closed
 	AuthorizationFns []auth.AuthorizationFn
 }
 
@@ -403,13 +403,8 @@ func (a *Application) createV1Controller(_ context.Context) {
 	)
 }
 
-func (a *Application) setupAuthorization(ctx context.Context) {
+func (a *Application) setupAuthorization(_ context.Context) {
 	if a.AuthorizationFns != nil {
-		return
-	}
-	if a.ApplicationCfg.AuthBasicUsername == "" {
-		aulogging.Logger.Ctx(ctx).Warn().Print("AUTH_BASIC_USERNAME and AUTH_BASIC_PASSWORD are not configured, " +
-			"the REST API is accessible without authentication and the profiler is disabled")
 		return
 	}
 	a.AuthorizationFns = []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{
@@ -423,6 +418,7 @@ func (a *Application) createServer(ctx context.Context) error {
 		server, err := web.NewServer(ctx,
 			a.ApplicationCfg.ServerAddress, a.ApplicationCfg.ServerPrimaryPort,
 			a.ApplicationCfg.ApplicationName,
+			a.ApplicationCfg.ServerMaxConcurrentRequests,
 			a.HealthCtl, a.SwaggerCtl, a.MetricsCtl, a.ProfilerCtl, a.V1Ctl,
 		)
 		if err != nil {

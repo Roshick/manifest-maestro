@@ -84,4 +84,3 @@ type IndexNotFoundError struct {
 func (e *IndexNotFoundError) Error() string {
 	return "index not found: " + e.URL
 }
-

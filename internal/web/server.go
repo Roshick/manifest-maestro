@@ -21,6 +21,7 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/config"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/riandyrn/otelchi"
 )
 
@@ -32,6 +33,10 @@ type Server struct {
 	primaryAddress  string
 	applicationName string
 	controllers     []Controller
+
+	// maxConcurrentRequests is the ceiling for the number of requests processed at a time;
+	// requests beyond it are rejected with 429. Guaranteed to be at least 1 by config validation.
+	maxConcurrentRequests int
 
 	Router chi.Router
 
@@ -47,12 +52,14 @@ func NewServer(
 	address string,
 	primaryPort uint,
 	applicationName string,
+	maxConcurrentRequests int,
 	controllers ...Controller,
 ) (*Server, error) {
 	server := &Server{
-		primaryAddress:  fmt.Sprintf("%s:%d", address, primaryPort),
-		applicationName: applicationName,
-		controllers:     controllers,
+		primaryAddress:        fmt.Sprintf("%s:%d", address, primaryPort),
+		applicationName:       applicationName,
+		controllers:           controllers,
+		maxConcurrentRequests: maxConcurrentRequests,
 
 		readTimeout:  10 * time.Second,
 		writeTimeout: 120 * time.Second,
@@ -83,6 +90,14 @@ func (s *Server) WireUp(ctx context.Context) error {
 }
 
 func (s *Server) setupRootMiddlewares(_ context.Context) {
+	// Ceiling on in-flight requests: beyond the configured limit, requests are rejected
+	// immediately with 429 instead of piling up and exhausting server resources. The
+	// config guarantees the limit is at least 1, so ThrottleWithOpts never panics here.
+	s.Router.Use(middleware.ThrottleWithOpts(middleware.ThrottleOpts{
+		Limit:      s.maxConcurrentRequests,
+		StatusCode: http.StatusTooManyRequests,
+	}))
+
 	opts := logging.DefaultContextCancellationLoggerMiddlewareOptions()
 	opts.Description = "server"
 	s.Router.Use(logging.NewContextCancellationLoggerMiddleware(opts))
