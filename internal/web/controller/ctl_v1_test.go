@@ -55,12 +55,13 @@ func TestV1Controller_RejectsOversizedBodies(t *testing.T) {
 	require.Equal(t, http.StatusRequestEntityTooLarge, doRequest(r, "/rest/api/v1/helm/actions/render-chart", body, "user", "secret"))
 }
 
-func TestV1Controller_ListChartVersionsIsRouted(t *testing.T) {
+func TestV1Controller_ListChartVersionsIsNotRouted(t *testing.T) {
 	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
 	body := []byte(`{"reference":{}}`)
 
-	status := doRequest(r, "/rest/api/v1/helm/actions/list-chart-versions", body, "user", "secret")
-	require.NotContains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusUnauthorized}, status)
+	// MM-03: the unimplemented stub endpoints were removed from the API.
+	require.Equal(t, http.StatusNotFound, doRequest(r, "/rest/api/v1/helm/actions/list-chart-versions", body, "user", "secret"))
+	require.Equal(t, http.StatusNotFound, doRequest(r, "/rest/api/v1/helm/actions/list-charts", body, "user", "secret"))
 }
 
 func TestProfilerController_RequiresAuth(t *testing.T) {

@@ -74,10 +74,6 @@ func (c *V1Controller) WireUp(_ context.Context, r chi.Router) {
 		r.Use(limitRequestBodySize)
 		r.Route("/rest/api/v1", func(r chi.Router) {
 			r.Route("/helm/actions", func(r chi.Router) {
-				r.With(validation.NewContextRequestBodyMiddleware[openapi.HelmListChartsAction](malformedBodyOptions)).
-					Post("/list-charts", c.helmActionsListCharts)
-				r.With(validation.NewContextRequestBodyMiddleware[openapi.HelmListChartVersionsAction](malformedBodyOptions)).
-					Post("/list-chart-versions", c.helmActionsListChartVersions)
 				r.With(validation.NewContextRequestBodyMiddleware[openapi.HelmGetChartMetadataAction](malformedBodyOptions)).
 					Post("/get-chart-metadata", c.helmActionsGetChartMetadata)
 				r.With(validation.NewContextRequestBodyMiddleware[openapi.HelmRenderChartAction](malformedBodyOptions)).
@@ -89,30 +85,6 @@ func (c *V1Controller) WireUp(_ context.Context, r chi.Router) {
 			})
 		})
 	})
-}
-
-func (c *V1Controller) helmActionsListCharts(w http.ResponseWriter, r *http.Request) {
-	// ctx := r.Context()
-
-	// action := validation.RequestBodyFromContext[openapi.HelmListChartsAction](ctx)
-
-	if err := render.Render(w, r, &APIError{StatusCode: http.StatusInternalServerError, Error: openapi.Error{
-		Title: utils.Ptr("Internal server error"),
-	}}); err != nil {
-		panic(err)
-	}
-}
-
-func (c *V1Controller) helmActionsListChartVersions(w http.ResponseWriter, r *http.Request) {
-	// ctx := r.Context()
-
-	// action := validation.RequestBodyFromContext[openapi.HelmListChartVersionsAction](ctx)
-
-	if err := render.Render(w, r, &APIError{StatusCode: http.StatusInternalServerError, Error: openapi.Error{
-		Title: utils.Ptr("Internal server error"),
-	}}); err != nil {
-		panic(err)
-	}
 }
 
 func (c *V1Controller) helmActionsGetChartMetadata(w http.ResponseWriter, r *http.Request) {

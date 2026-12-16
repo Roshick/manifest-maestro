@@ -238,8 +238,6 @@ Error sample (chart not found): returns JSON:
 - `GET /metrics`
 - `GET /debug/*` (pprof profiler, requires basic authentication)
 - `GET /swagger-ui/*` (Swagger UI assets & OpenAPI spec)
-- `POST /rest/api/v1/helm/actions/list-charts` (currently returns 500 – roadmap item)
-- `POST /rest/api/v1/helm/actions/list-chart-versions` (currently returns 500 – roadmap item)
 - `POST /rest/api/v1/helm/actions/get-chart-metadata`
 - `POST /rest/api/v1/helm/actions/render-chart`
 - `POST /rest/api/v1/kustomize/actions/render-kustomization`
@@ -306,7 +304,6 @@ Update OpenAPI (external module `manifest-maestro-api`): bump version in `go.mod
 - Potential future optimization: parallel fetch of Helm dependencies not already embedded
 
 ## Roadmap
-- Implement `/helm/actions/list-charts`
 - Manual cache invalidation endpoints
 - Configurable TTLs via environment
 - RBAC / API tokens
