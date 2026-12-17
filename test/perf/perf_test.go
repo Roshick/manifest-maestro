@@ -12,8 +12,20 @@
 //	                   "_", e.g. "1-helm_actions_render-chart.json"
 //	golden/<n>.json    expected response bodies, written with PERF_UPDATE_GOLDEN=1
 //
-// Usage: go test -tags perf ./test/perf/ -run TestPerf -v -count=1 [-cpuprofile ...] [-memprofile ...]
-// Optional: PERF_RUNS (warm runs per request, default 5), PERF_SCENARIOS (comma separated scenario names).
+// TestPerfStampede additionally hammers a fresh (cold) handler with concurrent identical requests to exercise
+// the remote-fetch deduplication and reports how many remote calls were needed.
+//
+// Usage: go test -tags perf ./test/perf/ -run 'TestPerf(Stampede)?' -v -count=1 [-cpuprofile ...] [-memprofile ...]
+// Optional env:
+//
+//	PERF_RUNS               warm runs per request, default 5
+//	PERF_SCENARIOS          comma separated scenario names
+//	PERF_REMOTE_LATENCY_MS  simulated latency for every mocked remote call (ToHash, CloneCommit, GetChart, GetIndex),
+//	                        default 0. Real-world anchors: git ls-remote 30-300ms, git fetch 100ms-2s, chart download
+//	                        50-500ms. Use e.g. PERF_REMOTE_LATENCY_MS=50 to see remote round-trips reflected in the
+//	                        numbers instead of pure in-process render cost.
+//	PERF_STAMPEDE           concurrent identical requests in TestPerfStampede, default 30
+//	PERF_STAMPEDE_REQUEST   request file name prefix to stampede, default the first request
 package perf_test
 
 import (
@@ -36,6 +48,7 @@ import (
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
@@ -60,39 +73,92 @@ type request struct {
 }
 
 type helmRemote struct {
-	charts map[string][]byte
+	charts  map[string][]byte
+	latency time.Duration
+
+	GetChartCalls atomic.Int64
+	GetIndexCalls atomic.Int64
 }
 
-func (h *helmRemote) GetChart(_ context.Context, chartURL url.URL) ([]byte, error) {
+func (h *helmRemote) GetChart(ctx context.Context, chartURL url.URL) ([]byte, error) {
+	h.GetChartCalls.Add(1)
+	if err := sleepContext(ctx, h.latency); err != nil {
+		return nil, err
+	}
 	if data, ok := h.charts[chartURL.String()]; ok {
 		return data, nil
 	}
 	return nil, fmt.Errorf("unknown chart %s", chartURL.String())
 }
 
-func (h *helmRemote) GetIndex(_ context.Context, repositoryURL url.URL) ([]byte, error) {
+func (h *helmRemote) GetIndex(ctx context.Context, repositoryURL url.URL) ([]byte, error) {
+	h.GetIndexCalls.Add(1)
+	if err := sleepContext(ctx, h.latency); err != nil {
+		return nil, err
+	}
 	return nil, fmt.Errorf("unknown index %s", repositoryURL.String())
 }
 
-func loadScenario(t *testing.T, dir string) (http.Handler, []request) {
+// remoteLatency returns the simulated per-call latency for mocked remote operations.
+func remoteLatency() time.Duration {
+	if ms, err := strconv.Atoi(os.Getenv("PERF_REMOTE_LATENCY_MS")); err == nil && ms > 0 {
+		return time.Duration(ms) * time.Millisecond
+	}
+	return 0
+}
+
+// sleepContext blocks for d, aborting early if the request context is cancelled.
+func sleepContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+type remoteStats struct {
+	git  *gitmock.Mock
+	helm *helmRemote
+}
+
+func (s *remoteStats) summary() string {
+	return fmt.Sprintf("toHash=%d cloneCommit=%d getChart=%d getIndex=%d",
+		s.git.ToHashCallCount.Load(), s.git.CloneCommitCallCount.Load(),
+		s.helm.GetChartCalls.Load(), s.helm.GetIndexCalls.Load())
+}
+
+func loadScenario(t *testing.T, dir string) (http.Handler, []request, *remoteStats) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "scenario.json"))
 	require.NoError(t, err)
 	var cfg scenarioConfig
 	require.NoError(t, json.Unmarshal(raw, &cfg))
 
+	latency := remoteLatency()
 	gitMock := gitmock.NewMock().
-		WithToHash(func(_ context.Context, repositoryURL string, ref string) (string, error) {
+		WithToHash(func(ctx context.Context, repositoryURL string, ref string) (string, error) {
+			if err := sleepContext(ctx, latency); err != nil {
+				return "", err
+			}
 			if commit, ok := cfg.Repositories[repositoryURL][ref]; ok {
 				return commit, nil
 			}
 			return "", fmt.Errorf("unknown reference %s %s", repositoryURL, ref)
 		}).
-		WithCloneCommit(func(_ context.Context, _ string, commit string) (*git.Repository, error) {
+		WithCloneCommit(func(ctx context.Context, _ string, commit string) (*git.Repository, error) {
+			if err := sleepContext(ctx, latency); err != nil {
+				return nil, err
+			}
 			return gitmock.CreateRepoFromDir(filepath.Join(dir, "repos", commit))
 		})
 
-	remote := &helmRemote{charts: make(map[string][]byte)}
+	remote := &helmRemote{charts: make(map[string][]byte), latency: latency}
 	for chartURL, file := range cfg.Charts {
 		data, readErr := os.ReadFile(filepath.Join(dir, "charts", file))
 		require.NoError(t, readErr)
@@ -104,7 +170,7 @@ func loadScenario(t *testing.T, dir string) (http.Handler, []request) {
 	helmIndexCache := cache.NewHelmIndexCache(remote, aucache.NewMemoryCache[[]byte]())
 	helmChartCache := cache.NewHelmChartCache(remote, helmIndexCache, aucache.NewMemoryCache[[]byte]())
 	router := chi.NewRouter()
-	controller.NewV1Controller(nil, nil,
+	controller.NewV1Controller(nil, []auth.AuthorizationFn{func(_ *http.Request) bool { return true }},
 		helm.NewChartProvider(helmChartCache, gitRepositoryCache), helm.NewChartRenderer(nil),
 		kustomize.NewKustomizationProvider(gitRepositoryCache), kustomize.NewKustomizationRenderer(),
 	).WireUp(context.Background(), router)
@@ -125,7 +191,7 @@ func loadScenario(t *testing.T, dir string) (http.Handler, []request) {
 			body: body,
 		})
 	}
-	return router, requests
+	return router, requests, &remoteStats{git: gitMock, helm: remote}
 }
 
 func serve(handler http.Handler, req request) (int, []byte) {
@@ -204,10 +270,22 @@ func median(ms []measurement) measurement {
 	}
 }
 
-func row(scenario string, name string, cold string, m measurement) string {
+func meanWall(ms []measurement) time.Duration {
+	if len(ms) == 0 {
+		return 0
+	}
+	var total time.Duration
+	for _, m := range ms {
+		total += m.wall
+	}
+	return total / time.Duration(len(ms))
+}
+
+func row(scenario string, name string, cold string, m measurement, mean time.Duration) string {
 	mib := func(b uint64) string { return fmt.Sprintf("%.1f MiB", float64(b)/(1<<20)) }
-	return fmt.Sprintf("| %s | %s | %s | %v | %s | %d | %s |", scenario, name, cold,
-		m.wall.Round(100*time.Microsecond), mib(m.totalAlloc), m.mallocs, mib(m.peakHeap))
+	return fmt.Sprintf("| %s | %s | %s | %v | %v | %s | %d | %s |", scenario, name, cold,
+		m.wall.Round(100*time.Microsecond), mean.Round(100*time.Microsecond),
+		mib(m.totalAlloc), m.mallocs, mib(m.peakHeap))
 }
 
 func runs() int {
@@ -275,10 +353,11 @@ func measureConcurrently(t *testing.T, handler http.Handler, requests []request)
 
 func TestPerf(t *testing.T) {
 	var report []string
+	var allStats []string
 	for _, scenario := range scenarios(t) {
 		t.Run(scenario, func(t *testing.T) {
 			dir := filepath.Join(dataDir, scenario)
-			handler, requests := loadScenario(t, dir)
+			handler, requests, stats := loadScenario(t, dir)
 
 			// the first call of each request fills the caches (cold), all further calls hit them (warm)
 			for _, req := range requests {
@@ -296,7 +375,8 @@ func TestPerf(t *testing.T) {
 				}
 				report = append(
 					report,
-					row(scenario, req.name, cold.wall.Round(time.Millisecond).String(), median(warm)),
+					row(scenario, req.name, cold.wall.Round(time.Millisecond).String(),
+						median(warm), meanWall(warm)),
 				)
 			}
 
@@ -304,10 +384,62 @@ func TestPerf(t *testing.T) {
 			for range runs() {
 				concurrent = append(concurrent, measureConcurrently(t, handler, requests))
 			}
-			report = append(report, row(scenario, "all concurrently", "", median(concurrent)))
+			report = append(report, row(scenario, "all concurrently", "",
+				median(concurrent), meanWall(concurrent)))
+			allStats = append(allStats, fmt.Sprintf("%s: %s", scenario, stats.summary()))
 		})
 	}
 
-	t.Logf("\n| scenario | request | cold | warm (median of %d) | alloc | mallocs | peak heap |\n"+
-		"|---|---|---|---|---|---|---|\n%s", runs(), strings.Join(report, "\n"))
+	t.Logf("\n| scenario | request | cold | warm median | warm mean | alloc | mallocs | peak heap |\n"+
+		"|---|---|---|---|---|---|---|---|\n%s\n\nremote calls after all runs (%d runs, simulated latency %v per call):\n%s",
+		strings.Join(report, "\n"), runs(), remoteLatency(), strings.Join(allStats, "\n"))
+}
+
+// TestPerfStampede hammers a freshly built (cold) handler with concurrent identical requests, as happens when a
+// fleet of services renders the same manifests at once after a deploy. It reports how many remote calls the
+// service needed: with fetch deduplication the answer is one per distinct resource regardless of concurrency,
+// without it every request hits the remote.
+func TestPerfStampede(t *testing.T) {
+	size := 30
+	if n, err := strconv.Atoi(os.Getenv("PERF_STAMPEDE")); err == nil && n > 0 {
+		size = n
+	}
+	wanted := os.Getenv("PERF_STAMPEDE_REQUEST")
+
+	var report []string
+	for _, scenario := range scenarios(t) {
+		t.Run(scenario, func(t *testing.T) {
+			dir := filepath.Join(dataDir, scenario)
+			handler, requests, stats := loadScenario(t, dir)
+
+			req := requests[0]
+			for _, candidate := range requests {
+				if wanted != "" && strings.HasPrefix(candidate.name, wanted) {
+					req = candidate
+				}
+			}
+
+			var failed atomic.Bool
+			m := measure(func() {
+				var wg sync.WaitGroup
+				for range size {
+					wg.Go(func() {
+						if status, _ := serve(handler, req); status != http.StatusOK {
+							failed.Store(true)
+						}
+					})
+				}
+				wg.Wait()
+			})
+			require.False(t, failed.Load(), "stampede request failed")
+
+			report = append(report, fmt.Sprintf(
+				"| %s | %s | %d concurrent | %v | %s |",
+				scenario, req.name, size, m.wall.Round(100*time.Microsecond), stats.summary()))
+		})
+	}
+
+	t.Logf("\n| scenario | request | stampede | total wall | remote calls |\n"+
+		"|---|---|---|---|---|\n%s\n(simulated latency %v per remote call)",
+		strings.Join(report, "\n"), remoteLatency())
 }
