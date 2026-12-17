@@ -4,7 +4,7 @@ One service to fetch, compose, and render Kubernetes manifests from Helm charts 
 
 ## Status & Badges (placeholders)
 - Build: ![build](https://img.shields.io/badge/build-passing-brightgreen)  
-- Go Version: 1.25  
+- Go Version: 1.27  
 - Coverage: _coming soon_  
 - License: MIT  
 - Release: _coming soon_  
@@ -61,7 +61,7 @@ V1Controller → KustomizationProvider → GitRepositoryCache → KustomizationR
 - `test/mock` – mocks for clock/git/helmremote
 - `Dockerfile` – multi‑stage minimal container build (scratch)
 - `compose.yaml` – Redis service for cache synchronization
-- `LICENSE` – MIT
+- `LICENSE.md` – MIT
 
 ## Configuration (Environment Variables)
 Application (from `ApplicationConfig`):
@@ -154,7 +154,7 @@ Telemetry (OTLP exporters) rely on standard OpenTelemetry env vars if set (e.g. 
 
 ## Quick Start
 Prerequisites:
-- Go >= 1.25
+- Go >= 1.27
 - Docker (optional)
 - Redis (optional for REDIS synchronization)
 
@@ -247,7 +247,7 @@ Error sample (chart not found): returns JSON:
 - Helm repository indexes: 5m TTL – keyed by repository URL
 - Helm charts (OCI): 5m TTL – keyed by fully qualified OCI reference (including version tag)
 - Helm charts (HTTP): 15m TTL – keyed by `chartURL|digest`
-Mechanism: abstraction from `go-autumn-synchronisation` offering in‑memory or Redis (select via `SYNCHRONIZATION_METHOD`). Invalidation: time‑based only (no manual purge API yet). Git commit resolution ensures immutability -> safe longer TTLs.
+Mechanism: abstraction from `go-autumn-synchronization` offering in‑memory or Redis (select via `SYNCHRONIZATION_METHOD`). Invalidation: time‑based only (no manual purge API yet). Git commit resolution ensures immutability -> safe longer TTLs.
 
 ## Helm Value Merging Order
 1. Structured `complexValues`
@@ -318,7 +318,7 @@ Update OpenAPI (external module `manifest-maestro-api`): bump version in `go.mod
 5. Submit PR with description & context (link related issues)
 
 ## License
-MIT – see `LICENSE` file.
+MIT – see `LICENSE.md` file.
 
 ## Acknowledgements
 - Helm project (chart rendering engine)
