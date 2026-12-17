@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	aucache "github.com/Roshick/go-autumn-synchronisation/pkg/cache"
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/Roshick/manifest-maestro/internal/client"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"

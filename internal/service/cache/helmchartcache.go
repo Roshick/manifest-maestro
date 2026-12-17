@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Roshick/go-autumn-synchronisation/pkg/cache"
+	"github.com/Roshick/go-autumn-synchronization/cache"
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/repository/helmremote"
 	"github.com/Roshick/manifest-maestro/internal/utils"
