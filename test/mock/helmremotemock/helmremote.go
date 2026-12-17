@@ -15,9 +15,9 @@ func New() *Impl {
 }
 
 func (r *Impl) GetIndex(_ context.Context, _ string, _ []getter.Provider) (*repo.IndexFile, error) {
-	panic("ToDo: implement")
+	panic("TODO: implement")
 }
 
 func (r *Impl) RetrieveChart(_ context.Context, _ string, _ []getter.Provider) ([]byte, error) {
-	panic("ToDo: implement")
+	panic("TODO: implement")
 }

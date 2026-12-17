@@ -79,7 +79,7 @@ func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Bu
 		return nil, fmt.Errorf("failed to fetch %s : %s", href, resp.Status)
 	}
 
-	// Mirror Helm's own behaviour of refusing to buffer oversized response
+	// Mirror Helm's own behavior of refusing to buffer oversized response
 	// bodies (its error text is matched by the test below).
 	limited := io.LimitReader(resp.Body, int64(g.maxResponseSize)+1)
 	buf := bytes.NewBuffer(nil)
@@ -94,7 +94,7 @@ func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Bu
 
 // RedirectPolicyError marks a fetch that was refused by the redirect policy
 // (cross-host redirect or too many hops). The caller supplied a URL whose
-// behaviour triggers the policy, so it maps to a 4xx rather than a 500.
+// behavior triggers the policy, so it maps to a 4xx rather than a 500.
 type RedirectPolicyError struct {
 	Reason string
 }
