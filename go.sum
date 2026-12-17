@@ -23,8 +23,8 @@ github.com/PuerkitoBio/rehttp v1.4.0 h1:rIN7A2s+O9fmHUM1vUcInvlHj9Ysql4hE+Y0wcl/
 github.com/PuerkitoBio/rehttp v1.4.0/go.mod h1:LUwKPoDbDIA2RL5wYZCNsQ90cx4OJ4AWBmq6KzWZL1s=
 github.com/Roshick/go-autumn-slog v0.5.5 h1:IbCfwqYr5VC9ceWsDHBs4oVBcyEX5RKUcpzUc66iNM4=
 github.com/Roshick/go-autumn-slog v0.5.5/go.mod h1:rLdUFlJ03Z3vkjYIk4f3XtMxtwqtDIz2LV4PE0/IurA=
-github.com/Roshick/go-autumn-synchronization v1.0.0 h1:3+5W+0lLfzJ5wGnPy1Ex+Jxuscv6IjkqcmM7pJRyK3c=
-github.com/Roshick/go-autumn-synchronization v1.0.0/go.mod h1:sbLp3xXOqct6G9yMQF2TLgZvaPHC0QP0F/wDrQ5f7Sc=
+github.com/Roshick/go-autumn-synchronization v1.0.1 h1:96CGbM/+1XA72j9pVlSvrVkLJ3kDDyXJVnjMtEvhyYA=
+github.com/Roshick/go-autumn-synchronization v1.0.1/go.mod h1:14/laALUAtID/kPr76zJO2sQPjIeusvSPhjVAW2S2O4=
 github.com/Roshick/go-autumn-web v1.2.0 h1:z5XSwt2S+FFTH14kZ7kC6k4o+m3L6zliI7CkIpMwCZs=
 github.com/Roshick/go-autumn-web v1.2.0/go.mod h1:3b+myWV9mB8hvyABJ1lkSLWMnA1t/hBe2a2pjl15Fzs=
 github.com/Roshick/manifest-maestro-api v1.8.0 h1:CPSrVlnMwbxKUk9ftsbpI+WgXSEG+BkwWF0ShJ1e6+8=
@@ -274,8 +274,8 @@ github.com/redis/go-redis/extra/redisotel/v9 v9.0.5 h1:EfpWLLCyXw8PSM2/XNJLjI3Pb
 github.com/redis/go-redis/extra/redisotel/v9 v9.0.5/go.mod h1:WZjPDy7VNzn77AAfnAfVjZNvfJTYfPetfZk5yoSTLaQ=
 github.com/redis/go-redis/v9 v9.7.3 h1:YpPyAayJV+XErNsatSElgRZZVCwXX9QzkKYNvO7x0wM=
 github.com/redis/go-redis/v9 v9.7.3/go.mod h1:bGUrSggJ9X9GUmZpZNEOQKaANxSGgOEBRltRTZHSvrA=
-github.com/redis/rueidis v1.0.80 h1:/vVSk3kO3wU7xCkyfzHdFAaGTKyu+XU7tO5K+g+7CZs=
-github.com/redis/rueidis v1.0.80/go.mod h1:lczrf+WTjpMDF3R53dLM1TMCrwMtsg2Tcea3RX4Za4w=
+github.com/redis/rueidis v1.0.81 h1:7u7PY/quV25d0JyEk7wcc5I2NxsPDYPWJRS5NerIiuU=
+github.com/redis/rueidis v1.0.81/go.mod h1:lczrf+WTjpMDF3R53dLM1TMCrwMtsg2Tcea3RX4Za4w=
 github.com/riandyrn/otelchi v0.12.3 h1:KW9gA+97d6mExk8vbh0FRwb2biUvpyYlc8YuxP1Oap0=
 github.com/riandyrn/otelchi v0.12.3/go.mod h1:weZZeUJURvtCcbWsdb7Y6F8KFZGedJlSrgUjq9VirV8=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=
