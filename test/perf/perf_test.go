@@ -35,7 +35,7 @@ import (
 	"testing"
 	"time"
 
-	aucache "github.com/Roshick/go-autumn-synchronisation/pkg/cache"
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"

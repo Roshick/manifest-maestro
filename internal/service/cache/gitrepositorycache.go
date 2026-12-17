@@ -10,7 +10,7 @@ import (
 	"github.com/Roshick/manifest-maestro/pkg/targz"
 	"github.com/go-git/go-git/v5"
 
-	"github.com/Roshick/go-autumn-synchronisation/pkg/cache"
+	"github.com/Roshick/go-autumn-synchronization/cache"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 )
 
