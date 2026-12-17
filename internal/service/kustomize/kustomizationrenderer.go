@@ -13,6 +13,11 @@ import (
 
 type KustomizationRenderer struct{}
 
+// sharedKustomizer is safe for concurrent use: krusty.Kustomizer only reads
+// from itself in Run (fresh loader/resmap/KustTarget per call) and its docs
+// explicitly allow reusing one Kustomizer any number of times.
+var sharedKustomizer = krusty.MakeKustomizer(krusty.MakeDefaultOptions())
+
 func NewKustomizationRenderer() *KustomizationRenderer {
 	return &KustomizationRenderer{}
 }
@@ -39,7 +44,7 @@ func (k *KustomizationRenderer) render(
 		actualParameters = *parameters
 	}
 
-	kustomizer := krusty.MakeKustomizer(krusty.MakeDefaultOptions())
+	kustomizer := sharedKustomizer
 
 	for _, injection := range actualParameters.ManifestInjections {
 		if injection.FileName == "" {
