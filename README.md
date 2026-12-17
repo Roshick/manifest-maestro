@@ -295,7 +295,7 @@ Update OpenAPI (external module `manifest-maestro-api`): bump version in `go.mod
 ## Testing
 - Mocks under `test/mock/*` for deterministic unit tests (git, helmremote, clock)
 - Focus service tests on provider/render behavior using injected caches
-- Add integration tests for value file precedence and manifest injections (ToDo: contribute more examples)
+- Add integration tests for value file precedence and manifest injections (TODO: contribute more examples)
 
 ## Performance Notes
 - Caching reduces redundant remote fetches (commit hashes & chart digests are immutable)
