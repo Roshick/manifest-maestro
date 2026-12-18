@@ -21,8 +21,8 @@ github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
 github.com/PuerkitoBio/rehttp v1.4.0 h1:rIN7A2s+O9fmHUM1vUcInvlHj9Ysql4hE+Y0wcl/xk8=
 github.com/PuerkitoBio/rehttp v1.4.0/go.mod h1:LUwKPoDbDIA2RL5wYZCNsQ90cx4OJ4AWBmq6KzWZL1s=
-github.com/Roshick/go-autumn-slog v0.5.5 h1:IbCfwqYr5VC9ceWsDHBs4oVBcyEX5RKUcpzUc66iNM4=
-github.com/Roshick/go-autumn-slog v0.5.5/go.mod h1:rLdUFlJ03Z3vkjYIk4f3XtMxtwqtDIz2LV4PE0/IurA=
+github.com/Roshick/go-autumn-slog v0.5.6 h1:deD7T8PJmxIeEDQ9qtnqs8JvUfP3Pwebq0auqXm1AK4=
+github.com/Roshick/go-autumn-slog v0.5.6/go.mod h1:rLdUFlJ03Z3vkjYIk4f3XtMxtwqtDIz2LV4PE0/IurA=
 github.com/Roshick/go-autumn-synchronization v1.2.2 h1:mcRQBLrBfG2uKxbHbDDhjKES+hJZtPpusYz4srnC1UU=
 github.com/Roshick/go-autumn-synchronization v1.2.2/go.mod h1:j3JDd8sDC3MFpwVYc67g3RBxzZLK1lSLsJwPxtAKJ9A=
 github.com/Roshick/go-autumn-web v1.2.0 h1:z5XSwt2S+FFTH14kZ7kC6k4o+m3L6zliI7CkIpMwCZs=
