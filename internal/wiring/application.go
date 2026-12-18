@@ -331,22 +331,22 @@ func (a *Application) createGitRepositoryCache(_ context.Context) error {
 
 func (a *Application) createHelmIndexCache(_ context.Context) error {
 	if a.HelmIndexCache == nil {
-		byteSliceCache, err := createCache[[]byte](a, "helm-index")
+		indexCache, err := createCache[[]byte](a, "helm-index")
 		if err != nil {
 			return err
 		}
-		a.HelmIndexCache = cache.NewHelmIndexCache(a.HelmRemote, byteSliceCache)
+		a.HelmIndexCache = cache.NewHelmIndexCache(a.HelmRemote, indexCache)
 	}
 	return nil
 }
 
 func (a *Application) createHelmChartCache(_ context.Context) error {
 	if a.HelmChartCache == nil {
-		byteSliceCache, err := createCache[[]byte](a, "helm-chart")
+		chartCache, err := createCache[[]byte](a, "helm-chart")
 		if err != nil {
 			return err
 		}
-		a.HelmChartCache = cache.NewHelmChartCache(a.HelmRemote, a.HelmIndexCache, byteSliceCache)
+		a.HelmChartCache = cache.NewHelmChartCache(a.HelmRemote, a.HelmIndexCache, chartCache)
 	}
 	return nil
 }
@@ -433,13 +433,13 @@ func (a *Application) createServer(ctx context.Context) error {
 	return nil
 }
 
-func createCache[T any](a *Application, cacheKey string) (aucache.Cache[T], error) {
+func createCache[T any](a *Application, namespace string) (aucache.Cache[T], error) {
 	synchMethod := a.ApplicationCfg.SynchronizationMethod
 	switch synchMethod {
 	case config.SynchronizationMethodRedis:
 		redisURL := a.ApplicationCfg.SynchronizationRedisURL
 		redisPassword := a.ApplicationCfg.SynchronizationRedisPassword
-		return aucache.NewRedisCache[T](redisURL, redisPassword, cacheKey)
+		return aucache.NewRedisCache[T](redisURL, redisPassword, namespace)
 	default:
 		return aucache.NewMemoryCache[T](), nil
 	}

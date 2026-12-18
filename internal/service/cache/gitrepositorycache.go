@@ -10,7 +10,7 @@ import (
 	"github.com/Roshick/manifest-maestro/pkg/targz"
 	"github.com/go-git/go-git/v5"
 
-	"github.com/Roshick/go-autumn-synchronization/cache"
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 )
 
@@ -32,11 +32,11 @@ type Git interface {
 type GitRepositoryCache struct {
 	git Git
 	// refCache must be separate from tarballCache so their GetOrSet flights cannot collide.
-	refCache     cache.Cache[string]
-	tarballCache cache.Cache[[]byte]
+	refCache     aucache.Cache[string]
+	tarballCache aucache.Cache[[]byte]
 }
 
-func NewGitRepositoryCache(git Git, refCache cache.Cache[string], tarballCache cache.Cache[[]byte]) *GitRepositoryCache {
+func NewGitRepositoryCache(git Git, refCache aucache.Cache[string], tarballCache aucache.Cache[[]byte]) *GitRepositoryCache {
 	return &GitRepositoryCache{
 		git:          git,
 		refCache:     refCache,
