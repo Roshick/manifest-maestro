@@ -127,10 +127,26 @@ type remoteStats struct {
 	helm *helmRemote
 }
 
+type remoteCallCounts struct {
+	toHash   int32
+	clone    int32
+	getChart int64
+	getIndex int64
+}
+
+func (s *remoteStats) calls() remoteCallCounts {
+	return remoteCallCounts{
+		toHash:   s.git.ToHashCallCount.Load(),
+		clone:    s.git.CloneCommitCallCount.Load(),
+		getChart: s.helm.GetChartCalls.Load(),
+		getIndex: s.helm.GetIndexCalls.Load(),
+	}
+}
+
 func (s *remoteStats) summary() string {
+	calls := s.calls()
 	return fmt.Sprintf("toHash=%d cloneCommit=%d getChart=%d getIndex=%d",
-		s.git.ToHashCallCount.Load(), s.git.CloneCommitCallCount.Load(),
-		s.helm.GetChartCalls.Load(), s.helm.GetIndexCalls.Load())
+		calls.toHash, calls.clone, calls.getChart, calls.getIndex)
 }
 
 func loadScenario(t *testing.T, dir string) (http.Handler, []request, *remoteStats) {
@@ -413,11 +429,20 @@ func TestPerfStampede(t *testing.T) {
 			handler, requests, stats := loadScenario(t, dir)
 
 			req := requests[0]
+			found := wanted == ""
 			for _, candidate := range requests {
 				if wanted != "" && strings.HasPrefix(candidate.name, wanted) {
 					req = candidate
+					found = true
+					break
 				}
 			}
+			require.Truef(t, found, "no request name starts with %q", wanted)
+
+			singleHandler, _, singleStats := loadScenario(t, dir)
+			status, body := serve(singleHandler, req)
+			require.Equalf(t, http.StatusOK, status, "single cold request failed: %s", body)
+			expectedCalls := singleStats.calls()
 
 			var failed atomic.Bool
 			m := measure(func() {
@@ -432,6 +457,8 @@ func TestPerfStampede(t *testing.T) {
 				wg.Wait()
 			})
 			require.False(t, failed.Load(), "stampede request failed")
+			require.Equal(t, expectedCalls, stats.calls(),
+				"a concurrent cold stampede should make no more remote calls than one cold request")
 
 			report = append(report, fmt.Sprintf(
 				"| %s | %s | %d concurrent | %v | %s |",

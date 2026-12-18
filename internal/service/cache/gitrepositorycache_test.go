@@ -2,8 +2,13 @@ package cache
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
 	"github.com/Roshick/manifest-maestro/test/mock/gitmock"
@@ -131,4 +136,146 @@ func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_CacheHit(t *testing.T
 
 	// Both filesystems should have the same content
 	assert.True(t, fs2.Exists(fs2.Join(fs2.Root, "Chart.yaml")), "Chart.yaml should exist in second filesystem")
+}
+
+func TestGitRepositoryCacheBranchCloneDoesNotCollideWithPinnedRefLookup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const repositoryURL = "https://example.com/repo.git"
+		const commitHash = "abc123commithashthatisfortycharactersss"
+		cloneStarted := make(chan struct{})
+		releaseClone := make(chan struct{})
+
+		gitMock := gitmock.NewMock().
+			WithToHash(func(_ context.Context, _ string, ref string) (string, error) {
+				if ref != "main" && ref != commitHash {
+					return "", fmt.Errorf("unexpected ref %q", ref)
+				}
+				return commitHash, nil
+			}).
+			WithCloneCommit(func(ctx context.Context, _ string, _ string) (*git.Repository, error) {
+				close(cloneStarted)
+				select {
+				case <-releaseClone:
+					return gitmock.CreateRepoFromDir("../../../test/resources/mocks/git-repositories/test")
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			})
+		gitRepoCache := NewGitRepositoryCache(gitMock, aucache.NewMemoryCache[[]byte]())
+
+		type result struct {
+			tarball []byte
+			err     error
+		}
+		results := make(chan result, 2)
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			tarball, err := gitRepoCache.RetrieveRepository(context.Background(), repositoryURL, "main")
+			results <- result{tarball: tarball, err: err}
+		}()
+		<-cloneStarted
+		go func() {
+			defer wg.Done()
+			tarball, err := gitRepoCache.RetrieveRepository(context.Background(), repositoryURL, commitHash)
+			results <- result{tarball: tarball, err: err}
+		}()
+
+		synctest.Wait()
+		close(releaseClone)
+		wg.Wait()
+		close(results)
+
+		for result := range results {
+			require.NoError(t, result.err)
+			assert.NotEmpty(t, result.tarball)
+		}
+		assert.Equal(t, int32(2), gitMock.ToHashCallCount.Load(), "branch and pinned references must resolve independently")
+		assert.Equal(t, int32(1), gitMock.CloneCommitCallCount.Load(), "both requests must share the same tarball load")
+	})
+}
+
+func TestGitRepositoryCacheDeduplicatesConcurrentMisses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const repositoryURL = "https://example.com/repo.git"
+		const commitHash = "abc123commithashthatisfortycharactersss"
+		const requestCount = 8
+		toHashStarted := make(chan struct{})
+		releaseToHash := make(chan struct{})
+		cloneStarted := make(chan struct{})
+		releaseClone := make(chan struct{})
+
+		gitMock := gitmock.NewMock().
+			WithToHash(func(ctx context.Context, _ string, _ string) (string, error) {
+				close(toHashStarted)
+				select {
+				case <-releaseToHash:
+					return commitHash, nil
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+			}).
+			WithCloneCommit(func(ctx context.Context, _ string, _ string) (*git.Repository, error) {
+				close(cloneStarted)
+				select {
+				case <-releaseClone:
+					return gitmock.CreateRepoFromDir("../../../test/resources/mocks/git-repositories/test")
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			})
+		gitRepoCache := NewGitRepositoryCache(gitMock, aucache.NewMemoryCache[[]byte]())
+
+		var wg sync.WaitGroup
+		results := make(chan error, requestCount)
+		wg.Add(requestCount)
+		for range requestCount {
+			go func() {
+				defer wg.Done()
+				tarball, err := gitRepoCache.RetrieveRepository(context.Background(), repositoryURL, "main")
+				if err == nil && len(tarball) == 0 {
+					err = fmt.Errorf("retrieved an empty tarball")
+				}
+				results <- err
+			}()
+		}
+
+		<-toHashStarted
+		synctest.Wait()
+		close(releaseToHash)
+		<-cloneStarted
+		synctest.Wait()
+		close(releaseClone)
+		wg.Wait()
+		close(results)
+
+		for err := range results {
+			require.NoError(t, err)
+		}
+		assert.Equal(t, int32(1), gitMock.ToHashCallCount.Load())
+		assert.Equal(t, int32(1), gitMock.CloneCommitCallCount.Load())
+	})
+}
+
+func TestReferenceHashCacheExpiresAndEvictsWhenBounded(t *testing.T) {
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	refCache := newReferenceHashCache(1)
+
+	refCache.set("first", "first-hash", now)
+	hash, ok := refCache.get("first", now.Add(referenceCacheTTL-time.Nanosecond))
+	require.True(t, ok)
+	assert.Equal(t, "first-hash", hash)
+
+	_, ok = refCache.get("first", now.Add(referenceCacheTTL))
+	assert.False(t, ok, "an entry expires at its TTL boundary")
+
+	refCache.set("first", "first-hash", now)
+	refCache.set("second", "second-hash", now.Add(time.Second))
+	_, ok = refCache.get("first", now.Add(2*time.Second))
+	assert.False(t, ok, "the oldest entry is evicted when the cache is full")
+	hash, ok = refCache.get("second", now.Add(2*time.Second))
+	require.True(t, ok)
+	assert.Equal(t, "second-hash", hash)
+	assert.Len(t, refCache.entries, 1)
 }

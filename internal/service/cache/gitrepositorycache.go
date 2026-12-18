@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
@@ -20,7 +21,9 @@ const (
 	// is reused before hitting the git remote again. Moving targets
 	// (branches) may serve a slightly stale hash for up to this long;
 	// pinned references are unaffected.
-	referenceCacheTTL = 30 * time.Second
+	referenceCacheTTL        = 30 * time.Second
+	referenceCacheMaxEntries = 1024
+	tarballCacheRetention    = 15 * time.Minute
 )
 
 type Git interface {
@@ -33,30 +36,78 @@ type GitRepositoryCache struct {
 	git          Git
 	tarballCache cache.Cache[[]byte]
 
-	// in-flight deduplication: concurrent misses for the same key share
-	// one remote fetch instead of stampeding the remote.
-	flight singleflight.Group
-
-	// in-process cache of resolved git references so warm requests skip
-	// the remote ToHash call entirely. Expiration is tracked per entry
-	// because the in-memory cache implementation does not enforce the
-	// TTL passed to Set. Unlike the tarball cache this one is deliberately
-	// not injected: it is short-lived, process-local stampede suppression
-	// rather than data worth sharing between replicas, so there is no
-	// deployment-time backend choice to make for it.
-	refHashCache cache.Cache[referenceHash]
+	// refFlight only deduplicates reference lookups. Tarball loads are
+	// deduplicated by tarballCache.GetOrSet under their commit-hash keys.
+	refFlight singleflight.Group
+	refCache  *referenceHashCache
 }
 
 type referenceHash struct {
-	Hash      string
-	ExpiresAt time.Time
+	hash      string
+	expiresAt time.Time
+}
+
+type referenceHashCache struct {
+	mu         sync.Mutex
+	entries    map[string]referenceHash
+	maxEntries int
+}
+
+func newReferenceHashCache(maxEntries int) *referenceHashCache {
+	if maxEntries < 1 {
+		maxEntries = 1
+	}
+	return &referenceHashCache{
+		entries:    make(map[string]referenceHash),
+		maxEntries: maxEntries,
+	}
+}
+
+func (c *referenceHashCache) get(key string, now time.Time) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	entry, ok := c.entries[key]
+	if !ok {
+		return "", false
+	}
+	if !now.Before(entry.expiresAt) {
+		delete(c.entries, key)
+		return "", false
+	}
+	return entry.hash, true
+}
+
+func (c *referenceHashCache) set(key string, hash string, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if _, exists := c.entries[key]; !exists {
+		for cachedKey, entry := range c.entries {
+			if !now.Before(entry.expiresAt) {
+				delete(c.entries, cachedKey)
+			}
+		}
+		if len(c.entries) >= c.maxEntries {
+			oldestKey := ""
+			var oldestExpiry time.Time
+			for cachedKey, entry := range c.entries {
+				if oldestKey == "" || entry.expiresAt.Before(oldestExpiry) {
+					oldestKey = cachedKey
+					oldestExpiry = entry.expiresAt
+				}
+			}
+			delete(c.entries, oldestKey)
+		}
+	}
+	c.entries[key] = referenceHash{hash: hash, expiresAt: now.Add(referenceCacheTTL)}
 }
 
 func NewGitRepositoryCache(git Git, tarballCache cache.Cache[[]byte]) *GitRepositoryCache {
 	return &GitRepositoryCache{
 		git:          git,
 		tarballCache: tarballCache,
-		refHashCache: cache.NewMemoryCache[referenceHash](),
+		refCache:     newReferenceHashCache(referenceCacheMaxEntries),
 	}
 }
 
@@ -69,16 +120,18 @@ func (c *GitRepositoryCache) RetrieveRepository(
 	}
 
 	key := c.cacheKey(repositoryURL, commitHash)
-	cached, err := c.tarballCache.Get(ctx, key)
+	cached, err := c.tarballCache.GetOrSet(ctx, key, func(loadCtx context.Context) ([]byte, error) {
+		aulogging.Logger.Ctx(loadCtx).Info().Printf("cache miss for git repository with key '%s', retrieving from remote", key)
+		return c.fetchAsTarball(loadCtx, repositoryURL, commitHash)
+	}, tarballCacheRetention)
 	if err != nil {
 		return nil, err
 	}
-	if cached != nil {
-		aulogging.Logger.Ctx(ctx).Info().Printf("cache hit for git repository with key '%s'", key)
-		return *cached, nil
+	if cached == nil {
+		return nil, fmt.Errorf("cache returned no tarball for key '%s'", key)
 	}
-	aulogging.Logger.Ctx(ctx).Info().Printf("cache miss for git repository with key '%s', retrieving from remote", key)
-	return c.refreshRepositorySingle(ctx, repositoryURL, commitHash)
+	aulogging.Logger.Ctx(ctx).Debug().Printf("retrieved git repository from cache with key '%s'", key)
+	return *cached, nil
 }
 
 func (c *GitRepositoryCache) RetrieveRepositoryToFileSystem(
@@ -102,68 +155,34 @@ func (c *GitRepositoryCache) toHashCached(
 ) (string, error) {
 	lookupKey := c.cacheKey(repositoryURL, gitReference)
 
-	if cached, err := c.refHashCache.Get(ctx, lookupKey); err != nil {
-		return "", err
-	} else if cached != nil && time.Now().Before(cached.ExpiresAt) {
-		return cached.Hash, nil
+	if hash, ok := c.refCache.get(lookupKey, time.Now()); ok {
+		return hash, nil
 	}
 
-	hash, err, _ := c.flight.Do(lookupKey, func() (any, error) {
+	resultCh := c.refFlight.DoChan(lookupKey, func() (any, error) {
+		if hash, ok := c.refCache.get(lookupKey, time.Now()); ok {
+			return hash, nil
+		}
 		hash, err := c.git.ToHash(ctx, repositoryURL, gitReference)
 		if err != nil {
 			return "", err
 		}
-		if err := c.refHashCache.Set(
-			ctx, lookupKey, referenceHash{Hash: hash, ExpiresAt: time.Now().Add(referenceCacheTTL)}, referenceCacheTTL,
-		); err != nil {
-			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to cache reference hash with key '%s'", lookupKey)
-		}
+		c.refCache.set(lookupKey, hash, time.Now())
 		return hash, nil
 	})
-	if err != nil {
-		return "", err
-	}
-	return hash.(string), nil
-}
-
-// refreshRepositorySingle collapses concurrent cache misses for the same key
-// into a single remote fetch.
-func (c *GitRepositoryCache) refreshRepositorySingle(
-	ctx context.Context, repositoryURL string, commitHash string,
-) ([]byte, error) {
-	key := c.cacheKey(repositoryURL, commitHash)
-
-	value, err, _ := c.flight.Do(key, func() (any, error) {
-		tarball, err := c.refreshRepository(ctx, repositoryURL, commitHash)
-		if err != nil {
-			return nil, err
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case result := <-resultCh:
+		if result.Err != nil {
+			return "", result.Err
 		}
-		return tarball, nil
-	})
-	if err != nil {
-		return nil, err
+		hash, ok := result.Val.(string)
+		if !ok {
+			return "", fmt.Errorf("unexpected Git reference lookup result type %T", result.Val)
+		}
+		return hash, nil
 	}
-	return value.([]byte), nil
-}
-
-func (c *GitRepositoryCache) refreshRepository(
-	ctx context.Context,
-	repositoryURL string,
-	commitHash string,
-) ([]byte, error) {
-
-	key := c.cacheKey(repositoryURL, commitHash)
-	tarball, err := c.fetchAsTarball(ctx, repositoryURL, commitHash)
-	if err != nil {
-		return nil, err
-	}
-	if err = c.tarballCache.Set(ctx, key, tarball, 15*time.Minute); err != nil {
-		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to cache git repository with key '%s'", key)
-	} else {
-		aulogging.Logger.Ctx(ctx).Info().Printf("successfully cached git repository with key '%s'", key)
-	}
-
-	return tarball, nil
 }
 
 func (c *GitRepositoryCache) fetchAsTarball(
