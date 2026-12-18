@@ -65,6 +65,23 @@ func (c *Cache[T]) Get(_ context.Context, key string) (*T, error) {
 	return &v, nil
 }
 
+func (c *Cache[T]) GetOrSet(ctx context.Context, key string, loader func(context.Context) (T, error), retention time.Duration) (*T, error) {
+	if cached, err := c.Get(ctx, key); err != nil {
+		return nil, err
+	} else if cached != nil {
+		return cached, nil
+	}
+
+	value, err := loader(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.Set(ctx, key, value, retention); err != nil {
+		return nil, err
+	}
+	return &value, nil
+}
+
 func (c *Cache[T]) Remove(_ context.Context, key string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

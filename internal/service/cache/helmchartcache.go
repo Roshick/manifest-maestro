@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Roshick/go-autumn-synchronization/cache"
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/repository/helmremote"
 	"github.com/Roshick/manifest-maestro/internal/utils"
@@ -17,25 +17,32 @@ import (
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 )
 
+const (
+	// HTTP chart keys include a content digest, so cached chart content is immutable.
+	helmChartRetention = 15 * time.Minute
+	// OCI chart tags can move to different content, so they use a shorter retention.
+	ociChartRetention = 5 * time.Minute
+)
+
 type HelmChartRemote interface {
 	GetChart(context.Context, url.URL) ([]byte, error)
 }
 
 type HelmChartCache struct {
-	helmRemote HelmChartRemote
-	indexCache *HelmIndexCache
-	cache      cache.Cache[[]byte]
+	helmRemote     HelmChartRemote
+	helmIndexCache *HelmIndexCache
+	chartCache     aucache.Cache[[]byte]
 }
 
 func NewHelmChartCache(
 	helmRemote HelmChartRemote,
-	indexCache *HelmIndexCache,
-	cache cache.Cache[[]byte],
+	helmIndexCache *HelmIndexCache,
+	chartCache aucache.Cache[[]byte],
 ) *HelmChartCache {
 	return &HelmChartCache{
-		helmRemote: helmRemote,
-		indexCache: indexCache,
-		cache:      cache,
+		helmRemote:     helmRemote,
+		helmIndexCache: helmIndexCache,
+		chartCache:     chartCache,
 	}
 }
 
@@ -83,43 +90,19 @@ func (c *HelmChartCache) retrieveHelmChartViaOCI(
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse chart url '%s': %w", chartURL, err)
 	}
-	if parsedURL == nil {
-		return nil, fmt.Errorf("failed to parse chart url '%s': parsed url is nil", chartURL)
-	}
 
 	if chartReference.ChartVersion != nil {
 		parsedURL.Path = fmt.Sprintf("%s:%s", parsedURL.Path, *chartReference.ChartVersion)
 	}
 
-	cacheKey := parsedURL.String()
-	cached, err := c.cache.Get(ctx, cacheKey)
-	if err != nil {
-		return nil, err
-	}
-	if cached != nil {
-		aulogging.Logger.Ctx(ctx).Info().Printf("cache hit for helm chart with key '%s'", cacheKey)
-		return *cached, nil
-	}
-
-	aulogging.Logger.Ctx(ctx).Info().Printf("cache miss for helm chart with key '%s', retrieving from remote", cacheKey)
-	chartBytes, err := c.helmRemote.GetChart(ctx, *parsedURL)
-	if err != nil {
-		return nil, err
-	}
-
-	if err = c.cache.Set(ctx, cacheKey, chartBytes, 5*time.Minute); err != nil {
-		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to cache helm chart with key '%s'", cacheKey)
-	} else {
-		aulogging.Logger.Ctx(ctx).Info().Printf("successfully cached helm chart with key '%s'", cacheKey)
-	}
-	return chartBytes, nil
+	return c.retrieveChart(ctx, parsedURL, parsedURL.String(), ociChartRetention)
 }
 
 func (c *HelmChartCache) retrieveHelmChartViaHTTP(
 	ctx context.Context,
 	chartReference openapi.HelmChartRepositoryChartReference,
 ) ([]byte, error) {
-	index, err := c.indexCache.RetrieveIndex(ctx, chartReference.RepositoryURL)
+	index, err := c.helmIndexCache.RetrieveIndex(ctx, chartReference.RepositoryURL)
 	if err != nil {
 		return nil, err
 	}
@@ -147,30 +130,30 @@ func (c *HelmChartCache) retrieveHelmChartViaHTTP(
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse chart url '%s': %w", chartURL, err)
 	}
-	if parsedURL == nil {
-		return nil, fmt.Errorf("failed to parse chart url '%s': parsed url is nil", chartURL)
-	}
 
-	cacheKey := fmt.Sprintf("%s|%s", parsedURL.String(), chartEntry.Digest)
-	cached, err := c.cache.Get(ctx, cacheKey)
+	return c.retrieveChart(ctx, parsedURL, c.cacheKey(parsedURL, chartEntry.Digest), helmChartRetention)
+}
+
+func (c *HelmChartCache) retrieveChart(
+	ctx context.Context,
+	chartURL *url.URL,
+	cacheKey string,
+	retention time.Duration,
+) ([]byte, error) {
+	chartBytes, err := c.chartCache.GetOrSet(ctx, cacheKey, func(loadCtx context.Context) ([]byte, error) {
+		aulogging.Logger.Ctx(loadCtx).Info().Printf("cache miss for helm chart with key '%s', retrieving from remote", cacheKey)
+		return c.helmRemote.GetChart(loadCtx, *chartURL)
+	}, retention)
 	if err != nil {
 		return nil, err
 	}
-	if cached != nil {
-		aulogging.Logger.Ctx(ctx).Info().Printf("cache hit for helm chart with key '%s'", cacheKey)
-		return *cached, nil
+	if chartBytes == nil {
+		return nil, fmt.Errorf("cache returned no helm chart for key '%s'", cacheKey)
 	}
+	aulogging.Logger.Ctx(ctx).Debug().Printf("retrieved helm chart from cache with key '%s'", cacheKey)
+	return *chartBytes, nil
+}
 
-	aulogging.Logger.Ctx(ctx).Info().Printf("cache miss for helm chart with key '%s', retrieving from remote", cacheKey)
-	chartBytes, err := c.helmRemote.GetChart(ctx, *parsedURL)
-	if err != nil {
-		return nil, err
-	}
-
-	if err = c.cache.Set(ctx, cacheKey, chartBytes, 15*time.Minute); err != nil {
-		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to cache helm chart with key '%s'", cacheKey)
-	} else {
-		aulogging.Logger.Ctx(ctx).Info().Printf("successfully cached helm chart with key '%s'", cacheKey)
-	}
-	return chartBytes, nil
+func (c *HelmChartCache) cacheKey(chartURL *url.URL, digest string) string {
+	return fmt.Sprintf("%s|%s", chartURL.String(), digest)
 }

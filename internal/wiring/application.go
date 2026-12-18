@@ -314,35 +314,39 @@ func (a *Application) createHelmRemote(_ context.Context) error {
 	return nil
 }
 
-func (a *Application) createGitRepositoryCache(ctx context.Context) error {
+func (a *Application) createGitRepositoryCache(_ context.Context) error {
 	if a.GitRepositoryCache == nil {
-		byteSliceCache, err := a.createByteSliceCache(ctx, "git-repository")
+		refCache, err := createCache[string](a, "git-ref")
 		if err != nil {
 			return err
 		}
-		a.GitRepositoryCache = cache.NewGitRepositoryCache(a.Git, byteSliceCache)
+		tarballCache, err := createCache[[]byte](a, "git-repository")
+		if err != nil {
+			return err
+		}
+		a.GitRepositoryCache = cache.NewGitRepositoryCache(a.Git, refCache, tarballCache)
 	}
 	return nil
 }
 
-func (a *Application) createHelmIndexCache(ctx context.Context) error {
+func (a *Application) createHelmIndexCache(_ context.Context) error {
 	if a.HelmIndexCache == nil {
-		byteSliceCache, err := a.createByteSliceCache(ctx, "helm-index")
+		indexCache, err := createCache[[]byte](a, "helm-index")
 		if err != nil {
 			return err
 		}
-		a.HelmIndexCache = cache.NewHelmIndexCache(a.HelmRemote, byteSliceCache)
+		a.HelmIndexCache = cache.NewHelmIndexCache(a.HelmRemote, indexCache)
 	}
 	return nil
 }
 
-func (a *Application) createHelmChartCache(ctx context.Context) error {
+func (a *Application) createHelmChartCache(_ context.Context) error {
 	if a.HelmChartCache == nil {
-		byteSliceCache, err := a.createByteSliceCache(ctx, "helm-chart")
+		chartCache, err := createCache[[]byte](a, "helm-chart")
 		if err != nil {
 			return err
 		}
-		a.HelmChartCache = cache.NewHelmChartCache(a.HelmRemote, a.HelmIndexCache, byteSliceCache)
+		a.HelmChartCache = cache.NewHelmChartCache(a.HelmRemote, a.HelmIndexCache, chartCache)
 	}
 	return nil
 }
@@ -429,14 +433,14 @@ func (a *Application) createServer(ctx context.Context) error {
 	return nil
 }
 
-func (a *Application) createByteSliceCache(_ context.Context, cacheKey string) (aucache.Cache[[]byte], error) {
+func createCache[T any](a *Application, namespace string) (aucache.Cache[T], error) {
 	synchMethod := a.ApplicationCfg.SynchronizationMethod
 	switch synchMethod {
 	case config.SynchronizationMethodRedis:
 		redisURL := a.ApplicationCfg.SynchronizationRedisURL
 		redisPassword := a.ApplicationCfg.SynchronizationRedisPassword
-		return aucache.NewRedisCache[[]byte](redisURL, redisPassword, cacheKey)
+		return aucache.NewRedisCache[T](redisURL, redisPassword, namespace)
 	default:
-		return aucache.NewMemoryCache[[]byte](), nil
+		return aucache.NewMemoryCache[T](), nil
 	}
 }

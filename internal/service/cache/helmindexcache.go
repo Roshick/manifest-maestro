@@ -7,10 +7,15 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/Roshick/go-autumn-synchronization/cache"
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"helm.sh/helm/v4/pkg/repo/v1"
 	"sigs.k8s.io/yaml"
+)
+
+const (
+	// helmIndexRetention periodically refreshes repository metadata.
+	helmIndexRetention = 15 * time.Minute
 )
 
 type HelmIndexRemote interface {
@@ -19,13 +24,13 @@ type HelmIndexRemote interface {
 
 type HelmIndexCache struct {
 	helmRemote HelmIndexRemote
-	cache      cache.Cache[[]byte]
+	indexCache aucache.Cache[[]byte]
 }
 
-func NewHelmIndexCache(helmRemote HelmIndexRemote, cache cache.Cache[[]byte]) *HelmIndexCache {
+func NewHelmIndexCache(helmRemote HelmIndexRemote, indexCache aucache.Cache[[]byte]) *HelmIndexCache {
 	return &HelmIndexCache{
 		helmRemote: helmRemote,
-		cache:      cache,
+		indexCache: indexCache,
 	}
 }
 
@@ -34,40 +39,26 @@ func (c *HelmIndexCache) RetrieveIndex(ctx context.Context, repositoryURL string
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse repository url '%s': %w", repositoryURL, err)
 	}
-	if parsedURL == nil {
-		return nil, fmt.Errorf("failed to parse repository url '%s': parsed url is nil", repositoryURL)
-	}
 
-	cacheKey := parsedURL.String()
-	cached, err := c.cache.Get(ctx, cacheKey)
-	if err != nil {
-		return nil, err
-	}
-	if cached != nil {
-		aulogging.Logger.Ctx(ctx).Info().Printf("cache hit for helm repository index with key '%s'", repositoryURL)
-		return c.parseIndex(*cached)
-	}
-
-	aulogging.Logger.Ctx(ctx).
-		Info().
-		Printf("cache miss for helm repository index with key '%s', retrieving from remote", repositoryURL)
-	indexBytes, err := c.helmRemote.GetIndex(ctx, *parsedURL)
-	if err != nil {
-		return nil, err
-	}
-
-	if err = c.cache.Set(ctx, cacheKey, indexBytes, 15*time.Minute); err != nil {
-		aulogging.Logger.Ctx(ctx).
-			Warn().
-			WithErr(err).
-			Printf("failed to cache helm repository index with key '%s'", repositoryURL)
-	} else {
-		aulogging.Logger.Ctx(ctx).
+	cacheKey := c.cacheKey(parsedURL)
+	indexBytes, err := c.indexCache.GetOrSet(ctx, cacheKey, func(loadCtx context.Context) ([]byte, error) {
+		aulogging.Logger.Ctx(loadCtx).
 			Info().
-			Printf("successfully cached helm repository index with key '%s'", repositoryURL)
+			Printf("cache miss for helm repository index with key '%s', retrieving from remote", cacheKey)
+		return c.helmRemote.GetIndex(loadCtx, *parsedURL)
+	}, helmIndexRetention)
+	if err != nil {
+		return nil, err
 	}
+	if indexBytes == nil {
+		return nil, fmt.Errorf("cache returned no helm repository index for key '%s'", cacheKey)
+	}
+	aulogging.Logger.Ctx(ctx).Debug().Printf("retrieved helm repository index from cache with key '%s'", cacheKey)
+	return c.parseIndex(*indexBytes)
+}
 
-	return c.parseIndex(indexBytes)
+func (c *HelmIndexCache) cacheKey(repositoryURL *url.URL) string {
+	return repositoryURL.String()
 }
 
 func (c *HelmIndexCache) parseIndex(data []byte) (*repo.IndexFile, error) {
