@@ -6,7 +6,7 @@ require (
 	github.com/PuerkitoBio/rehttp v1.4.0
 	github.com/Roshick/go-autumn-slog v0.5.6
 	github.com/Roshick/go-autumn-synchronization v1.2.2
-	github.com/Roshick/go-autumn-web v1.2.0
+	github.com/Roshick/go-autumn-web v1.2.1
 	github.com/Roshick/manifest-maestro-api v1.8.0
 	github.com/StephanHCB/go-autumn-logging v0.4.0
 	github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
