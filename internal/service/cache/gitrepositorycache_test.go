@@ -258,24 +258,39 @@ func TestGitRepositoryCacheDeduplicatesConcurrentMisses(t *testing.T) {
 	})
 }
 
-func TestReferenceHashCacheExpiresAndEvictsWhenBounded(t *testing.T) {
-	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-	refCache := newReferenceHashCache(1)
+func TestGitRepositoryCacheRefreshesReferenceAfterTTL(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const repositoryURL = "https://example.com/repo.git"
+		const firstHash = "abc123commithashthatisfortycharactersss"
+		const secondHash = "def456commithashthatisfortycharactersss"
+		ctx := context.Background()
 
-	refCache.set("first", "first-hash", now)
-	hash, ok := refCache.get("first", now.Add(referenceCacheTTL-time.Nanosecond))
-	require.True(t, ok)
-	assert.Equal(t, "first-hash", hash)
+		resolvedHash := firstHash
+		gitMock := gitmock.NewMock().
+			WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
+				return resolvedHash, nil
+			})
+		tarballCache := aucache.NewMemoryCache[[]byte]()
+		require.NoError(t, tarballCache.Set(ctx, repositoryURL+"|"+firstHash, []byte("first"), 0))
+		require.NoError(t, tarballCache.Set(ctx, repositoryURL+"|"+secondHash, []byte("second"), 0))
+		gitRepoCache := NewGitRepositoryCache(gitMock, tarballCache)
 
-	_, ok = refCache.get("first", now.Add(referenceCacheTTL))
-	assert.False(t, ok, "an entry expires at its TTL boundary")
+		tarball, err := gitRepoCache.RetrieveRepository(ctx, repositoryURL, "main")
+		require.NoError(t, err)
+		assert.Equal(t, []byte("first"), tarball)
 
-	refCache.set("first", "first-hash", now)
-	refCache.set("second", "second-hash", now.Add(time.Second))
-	_, ok = refCache.get("first", now.Add(2*time.Second))
-	assert.False(t, ok, "the oldest entry is evicted when the cache is full")
-	hash, ok = refCache.get("second", now.Add(2*time.Second))
-	require.True(t, ok)
-	assert.Equal(t, "second-hash", hash)
-	assert.Len(t, refCache.entries, 1)
+		resolvedHash = secondHash
+		time.Sleep(referenceCacheTTL - time.Nanosecond)
+		tarball, err = gitRepoCache.RetrieveRepository(ctx, repositoryURL, "main")
+		require.NoError(t, err)
+		assert.Equal(t, []byte("first"), tarball, "a resolved reference is reused within its TTL")
+		assert.Equal(t, int32(1), gitMock.ToHashCallCount.Load())
+
+		time.Sleep(time.Nanosecond)
+		tarball, err = gitRepoCache.RetrieveRepository(ctx, repositoryURL, "main")
+		require.NoError(t, err)
+		assert.Equal(t, []byte("second"), tarball, "a reference is resolved again once its TTL has elapsed")
+		assert.Equal(t, int32(2), gitMock.ToHashCallCount.Load())
+		assert.Equal(t, int32(0), gitMock.CloneCommitCallCount.Load())
+	})
 }
