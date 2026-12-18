@@ -30,22 +30,17 @@ type Git interface {
 }
 
 type GitRepositoryCache struct {
-	git          Git
+	git Git
+	// refCache must be separate from tarballCache so their GetOrSet flights cannot collide.
+	refCache     cache.Cache[string]
 	tarballCache cache.Cache[[]byte]
-
-	// refCache maps references to commit hashes. It is a separate cache
-	// instance so reference lookups and tarball loads never share a
-	// GetOrSet flight, even when a reference equals a commit hash. It is
-	// process-local stampede suppression rather than data worth sharing
-	// between replicas, so it is not injected.
-	refCache cache.Cache[string]
 }
 
-func NewGitRepositoryCache(git Git, tarballCache cache.Cache[[]byte]) *GitRepositoryCache {
+func NewGitRepositoryCache(git Git, refCache cache.Cache[string], tarballCache cache.Cache[[]byte]) *GitRepositoryCache {
 	return &GitRepositoryCache{
 		git:          git,
+		refCache:     refCache,
 		tarballCache: tarballCache,
-		refCache:     cache.NewMemoryCache[string](),
 	}
 }
 

@@ -182,7 +182,7 @@ func loadScenario(t *testing.T, dir string) (http.Handler, []request, *remoteSta
 	}
 
 	// same composition as internal/wiring with the default (in-memory) caches
-	gitRepositoryCache := cache.NewGitRepositoryCache(gitMock, aucache.NewMemoryCache[[]byte]())
+	gitRepositoryCache := cache.NewGitRepositoryCache(gitMock, aucache.NewMemoryCache[string](), aucache.NewMemoryCache[[]byte]())
 	helmIndexCache := cache.NewHelmIndexCache(remote, aucache.NewMemoryCache[[]byte]())
 	helmChartCache := cache.NewHelmChartCache(remote, helmIndexCache, aucache.NewMemoryCache[[]byte]())
 	router := chi.NewRouter()
