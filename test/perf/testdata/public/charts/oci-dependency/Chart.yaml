@@ -1,0 +1,6 @@
+apiVersion: v2
+name: oci-dependency
+description: Synthetic OCI chart dependency
+type: application
+version: 2.0.0
+appVersion: "2.0.0"

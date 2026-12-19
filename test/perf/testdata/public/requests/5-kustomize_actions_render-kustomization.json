@@ -1,0 +1,7 @@
+{
+  "reference": {
+    "repositoryURL": "https://git.example.test/team/demo.git",
+    "reference": "main",
+    "path": "overlays/prod"
+  }
+}

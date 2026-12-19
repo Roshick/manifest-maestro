@@ -1,0 +1,15 @@
+{
+  "repositories": {
+    "https://git.example.test/team/demo.git": {
+      "main": "0123456789abcdef0123456789abcdef01234567"
+    }
+  },
+  "indexes": {
+    "https://charts.example.test": "index.yaml"
+  },
+  "charts": {
+    "https://charts.example.test/http-dependency-1.0.0.tgz": "http-dependency",
+    "https://charts.example.test/standalone-1.0.0.tgz": "standalone",
+    "oci://registry.example.test/charts/oci-dependency:2.0.0": "oci-dependency"
+  }
+}
