@@ -20,6 +20,13 @@ const (
 	defaultNamespace   = "default"
 )
 
+// renderEngine is a package-level, zero-config render engine reused across
+// requests. helm's engine.Engine only holds immutable configuration and
+// RenderWithContext builds all per-render template state fresh on each call
+// ("RenderWithContext can be called repeatedly on the same engine"), so the
+// engine carries no mutable state and is safe for concurrent use.
+var renderEngine engine.Engine
+
 type ChartRenderer struct {
 	defaultKubernetesAPIVersions []string
 }
@@ -94,8 +101,7 @@ func (r *ChartRenderer) render(
 		ChartMetadata: helmChart.Metadata(),
 	}
 
-	var renderEngine engine.Engine
-	files, err := renderEngine.Render(helmChart.chart, renderValues)
+	files, err := renderEngine.RenderWithContext(ctx, helmChart.chart, renderValues)
 	if err != nil {
 		return nil, nil, err
 	}
