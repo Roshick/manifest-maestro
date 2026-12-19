@@ -1,0 +1,13 @@
+{
+  "reference": {
+    "repositoryURL": "https://charts.example.test",
+    "chartName": "standalone",
+    "chartVersion": "1.0.0"
+  },
+  "parameters": {
+    "releaseName": "standalone-prod",
+    "namespace": "prod",
+    "includeCRDs": false,
+    "includeHooks": true
+  }
+}

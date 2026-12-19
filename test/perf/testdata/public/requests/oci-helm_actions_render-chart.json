@@ -1,0 +1,13 @@
+{
+  "reference": {
+    "repositoryURL": "oci://registry.example.test/charts",
+    "chartName": "oci-dependency",
+    "chartVersion": "2.0.0"
+  },
+  "parameters": {
+    "releaseName": "oci-prod",
+    "namespace": "prod",
+    "includeCRDs": false,
+    "includeHooks": true
+  }
+}

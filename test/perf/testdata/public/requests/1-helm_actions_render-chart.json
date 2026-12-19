@@ -1,0 +1,13 @@
+{
+  "reference": {
+    "repositoryURL": "https://git.example.test/team/demo.git",
+    "reference": "main",
+    "path": "charts/webapp"
+  },
+  "parameters": {
+    "releaseName": "webapp-prod",
+    "namespace": "prod",
+    "includeCRDs": false,
+    "includeHooks": true
+  }
+}

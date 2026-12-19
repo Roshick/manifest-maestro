@@ -12,6 +12,7 @@ COPY . .
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" main.go
 RUN go test -v ./...
+RUN PERF_RUNS=1 PERF_REMOTE_LATENCY_MS=1 go test -v -tags perf -run '^(TestPerf|TestPerfStampede)$' ./test/perf/
 RUN go vet ./...
 
 FROM scratch
