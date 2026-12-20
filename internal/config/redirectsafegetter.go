@@ -21,7 +21,7 @@ const maxRedirectCount = 5
 // Helm's getter.DefaultMaxHTTPResponseSize is 1 GiB, which is far above what a
 // chart tarball or index ever needs and would let a hostile or misconfigured
 // repository buffer gigabytes in memory.
-var defaultMaxResponseSize uint64 = 64 << 20 // 64 MiB
+var defaultMaxResponseSize int64 = 64 << 20 // 64 MiB
 
 // redirectSafeHTTPGetter implements getter.Getter for the HTTP(S) schemes without
 // following cross-host redirects. Helm's HTTP getter uses a plain http.Client with
@@ -36,7 +36,7 @@ type redirectSafeHTTPGetter struct {
 
 	// maxResponseSize caps the response body of a single fetch; oversized
 	// bodies are rejected instead of buffered in memory.
-	maxResponseSize uint64
+	maxResponseSize int64
 
 	once      sync.Once
 	transport *http.Transport
@@ -81,12 +81,12 @@ func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Bu
 
 	// Mirror Helm's own behavior of refusing to buffer oversized response
 	// bodies (its error text is matched by the test below).
-	limited := io.LimitReader(resp.Body, int64(g.maxResponseSize)+1)
+	limited := io.LimitReader(resp.Body, g.maxResponseSize+1)
 	buf := bytes.NewBuffer(nil)
 	if _, err = buf.ReadFrom(limited); err != nil {
 		return nil, fmt.Errorf("failed to read response body of %s: %w", href, err)
 	}
-	if buf.Len() > int(g.maxResponseSize) {
+	if int64(buf.Len()) > g.maxResponseSize {
 		return nil, errors.New("response body too large")
 	}
 	return buf, nil
