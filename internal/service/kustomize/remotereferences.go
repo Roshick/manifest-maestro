@@ -148,9 +148,15 @@ func referencedPaths(k *types.Kustomization) []string {
 	paths = append(paths, k.Generators...)
 	paths = append(paths, k.Transformers...)
 	paths = append(paths, k.Validators...)
+	// The deprecated patch fields are live on this path: kustomize's production load path
+	// (internal/target/kusttarget.go) never calls FixKustomizationPreMarshalling, so they are
+	// not folded into Patches. Upstream kustomize reads them the same way with the same
+	// suppression, e.g. internal/localizer/localizer.go and internal/target/kusttarget_configplugin.go.
+	//nolint:staticcheck // deprecated fields are still read by kustomize and may carry remote references
 	for _, patch := range k.PatchesStrategicMerge {
 		paths = append(paths, string(patch))
 	}
+	//nolint:staticcheck // deprecated fields are still read by kustomize and may carry remote references
 	for _, patch := range append(k.Patches, k.PatchesJson6902...) {
 		paths = append(paths, patch.Path)
 	}
