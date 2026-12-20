@@ -142,6 +142,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	srvPrimary := s.CreatePrimaryServer(ctx)
 
+	//nolint:gosec // the shutdown goroutine derives its timeout from context.Background on purpose: the parent ctx is cancelled by this goroutine's own defer cancel(), so graceful shutdown must not inherit it
 	go func() {
 		<-sig // wait for signal notification
 		defer cancel()
