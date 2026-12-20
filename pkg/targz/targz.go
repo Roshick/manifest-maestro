@@ -203,8 +203,7 @@ func CheckLimits(ctx context.Context, sourceReader io.Reader) error {
 		if memberCount > maxMemberCount {
 			return fmt.Errorf("failed to check archive: too many members (limit %d)", maxMemberCount)
 		}
-		switch header.Typeflag {
-		case tar.TypeReg:
+		if header.Typeflag == tar.TypeReg {
 			if header.Size > maxMemberSize {
 				return fmt.Errorf(
 					"failed to check archive: file '%s' decompressed size %d exceeds per-file limit %d",
