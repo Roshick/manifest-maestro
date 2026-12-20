@@ -24,7 +24,7 @@ const maxRedirectCount = 5
 var defaultMaxResponseSize int64 = 64 << 20 // 64 MiB
 
 // redirectSafeHTTPGetter implements getter.Getter for the HTTP(S) schemes without
-// following cross-host redirects. Helm's HTTP getter uses a plain http.Client with
+// following cross-host redirects. Helm's HTTP getter uses a plain [http.Client] with
 // no CheckRedirect policy, so an allow-listed chart repository can answer with a
 // redirect to an arbitrary host (e.g. a cloud metadata endpoint or a cluster-internal
 // service) and turn the host allow-list into no restriction at all. This getter only
@@ -101,7 +101,7 @@ type RedirectPolicyError struct {
 
 func (e *RedirectPolicyError) Error() string { return e.Reason }
 
-// sameHostRedirect is an http.Client CheckRedirect policy: it stops the redirect
+// sameHostRedirect is an [http.Client] CheckRedirect policy: it stops the redirect
 // chain as soon as the target does not have the same scheme and host as the
 // request that triggered it.
 func sameHostRedirect(req *http.Request, via []*http.Request) error {
