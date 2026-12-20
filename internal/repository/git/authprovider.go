@@ -11,6 +11,7 @@ import (
 	"github.com/google/go-github/v93/github"
 )
 
+//nolint:revive // "GitHub" is a brand name; the revive stutter suggestion (HubAppAuthProvider) would be less clear
 type GitHubAppAuthProvider struct {
 	client            *github.Client
 	appInstallationID int64
