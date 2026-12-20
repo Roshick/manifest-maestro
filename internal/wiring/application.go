@@ -222,6 +222,7 @@ func (a *Application) createLogging(_ context.Context) error {
 	}
 
 	slog.SetDefault(a.Logger)
+	//nolint:reassign // go-autumn-logging documents its Logger global as the singleton to set at startup; that is the library's intended usage
 	aulogging.Logger = logging.New()
 	return nil
 }
