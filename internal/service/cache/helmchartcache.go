@@ -81,6 +81,7 @@ func (c *HelmChartCache) retrieveHelmChartViaOCI(
 	ctx context.Context,
 	chartReference openapi.HelmChartRepositoryChartReference,
 ) ([]byte, error) {
+	//nolint:gosec // url.JoinPath builds an http(s) URL, not a filesystem path; traversal elements are cleaned by the url package
 	chartURL, err := url.JoinPath(chartReference.RepositoryURL, chartReference.ChartName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct chart url: %w", err)
@@ -120,6 +121,7 @@ func (c *HelmChartCache) retrieveHelmChartViaHTTP(
 	chartURL := chartEntry.URLs[0]
 	// no protocol => url is relative
 	if !strings.Contains(chartURL, "://") {
+		//nolint:gosec // url.JoinPath builds an http(s) URL, not a filesystem path; traversal elements are cleaned by the url package
 		chartURL, err = url.JoinPath(chartReference.RepositoryURL, chartURL)
 		if err != nil {
 			return nil, fmt.Errorf("failed to construct chart url: %w", err)
