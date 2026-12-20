@@ -30,8 +30,8 @@ func TestHelmChartCache_RetrieveChart_InvalidScheme(t *testing.T) {
 		ChartName:     "mychart",
 		ChartVersion:  utils.Ptr("1.0.0"),
 	})
-	assert.Error(t, err)
-	assert.IsType(t, &InvalidHelmRepositoryURLError{}, err)
+	require.Error(t, err)
+	require.ErrorAs(t, err, new(*InvalidHelmRepositoryURLError))
 }
 
 func TestHelmChartCache_RetrieveChart_OCI_CacheMiss(t *testing.T) {

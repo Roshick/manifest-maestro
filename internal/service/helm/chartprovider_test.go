@@ -53,8 +53,8 @@ func TestChartProvider_GetHelmChart_InvalidReference(t *testing.T) {
 	provider, _, _ := setupChartProvider(t)
 
 	_, err := provider.GetHelmChart(context.Background(), openapi.HelmChartReference{})
-	assert.Error(t, err)
-	assert.IsType(t, &ChartReferenceInvalidError{}, err)
+	require.Error(t, err)
+	require.ErrorAs(t, err, new(*ChartReferenceInvalidError))
 }
 
 func TestChartProvider_GetHelmChart_GitReference_NoDependencies(t *testing.T) {
