@@ -300,11 +300,11 @@ func (a *Application) createGitHub(_ context.Context) error {
 func (a *Application) createGit(_ context.Context) error {
 	if a.Git == nil {
 		authProvider := augit.NewGitHubAppAuthProvider(a.GitHubClient, a.ApplicationCfg.GitHubAppInstallationID)
-		if iGit, err := augit.New(authProvider.GetAuth); err != nil {
+		iGit, err := augit.New(authProvider.GetAuth)
+		if err != nil {
 			return err
-		} else {
-			a.Git = iGit
 		}
+		a.Git = iGit
 	}
 	return nil
 }
