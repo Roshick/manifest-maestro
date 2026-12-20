@@ -18,6 +18,7 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"helm.sh/helm/v4/pkg/chart/loader/archive"
 )
 
 func setupChartProvider(t *testing.T) (*ChartProvider, *helmremotemock.ChartMock, *gitmock.Mock) {
@@ -229,6 +230,96 @@ func TestChartProvider_GetHelmChart_MultipleDependencies(t *testing.T) {
 	assert.Contains(t, depNames, "dep3")
 }
 
+// TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget verifies
+// that the remote-dependency path still enforces helm's decompression-bomb
+// protection now that the tarball is decompressed via the shared-budget
+// primitives instead of targz.CheckLimits + loader.LoadArchive.
+func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *testing.T) {
+	ctx := context.Background()
+
+	// Shrink helm's cumulative decompression budget so an ordinary-sized
+	// dependency tarball trips it. The budget is read when the loader runs,
+	// so this affects the code path under test.
+	originalLimit := archive.MaxDecompressedChartSize
+	archive.MaxDecompressedChartSize = 16
+	t.Cleanup(func() { archive.MaxDecompressedChartSize = originalLimit })
+
+	depTarball := createChartTarball(t, "dep-chart", "2.0.0", nil)
+	mainTarball := createChartTarball(t, "main-chart", "1.0.0", []chartDep{
+		{Name: "dep-chart", Version: "2.0.0", Repository: "oci://example.com/deps"},
+	})
+
+	chartRemoteMock := helmremotemock.NewChartMock()
+	chartRemoteMock.AddChart("oci://example.com/charts/main-chart:1.0.0", mainTarball)
+	chartRemoteMock.AddChart("oci://example.com/deps/dep-chart:2.0.0", depTarball)
+
+	indexCache := cache.NewHelmIndexCache(helmremotemock.NewIndexMock(), cachemock.New[[]byte]())
+	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	gitRepoCache := cache.NewGitRepositoryCache(gitmock.NewMock(), cachemock.New[string](), cachemock.New[[]byte]())
+
+	provider := NewChartProvider(helmChartCache, gitRepoCache)
+
+	_, err := provider.GetHelmChart(ctx, openapi.HelmChartReference{
+		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
+			RepositoryURL: "oci://example.com/charts",
+			ChartName:     "main-chart",
+			ChartVersion:  utils.Ptr("1.0.0"),
+		},
+	})
+
+	// The build error is wrapped in a ChartBuildError, so match on the
+	// message instead of comparing errors exactly.
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "chart exceeds maximum decompressed size")
+}
+
+// TestChartProvider_GetHelmChart_RepeatedCalls_DoNotShareParsedState guards
+// the clean-state-per-render requirement: a cached tarball may be reused,
+// but every request must get a freshly parsed chart whose values are not
+// shared with any earlier request.
+func TestChartProvider_GetHelmChart_RepeatedCalls_DoNotShareParsedState(t *testing.T) {
+	ctx := context.Background()
+
+	depTarball := createChartTarball(t, "dep-chart", "2.0.0", nil)
+	mainTarball := createChartTarball(t, "main-chart", "1.0.0", []chartDep{
+		{Name: "dep-chart", Version: "2.0.0", Repository: "oci://example.com/deps"},
+	})
+
+	chartRemoteMock := helmremotemock.NewChartMock()
+	chartRemoteMock.AddChart("oci://example.com/charts/main-chart:1.0.0", mainTarball)
+	chartRemoteMock.AddChart("oci://example.com/deps/dep-chart:2.0.0", depTarball)
+
+	indexCache := cache.NewHelmIndexCache(helmremotemock.NewIndexMock(), cachemock.New[[]byte]())
+	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	gitRepoCache := cache.NewGitRepositoryCache(gitmock.NewMock(), cachemock.New[string](), cachemock.New[[]byte]())
+
+	provider := NewChartProvider(helmChartCache, gitRepoCache)
+
+	reference := openapi.HelmChartReference{
+		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
+			RepositoryURL: "oci://example.com/charts",
+			ChartName:     "main-chart",
+			ChartVersion:  utils.Ptr("1.0.0"),
+		},
+	}
+
+	first, err := provider.GetHelmChart(ctx, reference)
+	require.NoError(t, err)
+	second, err := provider.GetHelmChart(ctx, reference)
+	require.NoError(t, err)
+
+	require.NotSame(t, first, second)
+	assert.Equal(t, first.Metadata(), second.Metadata())
+
+	// Mutating the first request's chart values (the engine may do exactly
+	// this during rendering) must not leak into the second request.
+	firstValues := first.DefaultValues()
+	require.NotNil(t, firstValues, "chart parsed from a tarball with values.yaml must have values")
+	firstValues["mutated-by-first-request"] = true
+	_, leaked := second.DefaultValues()["mutated-by-first-request"]
+	assert.False(t, leaked, "values from a previous request leaked into a fresh chart")
+}
+
 // --- helpers ---
 
 type chartDep struct {
@@ -253,6 +344,9 @@ func createChartTarball(t *testing.T, name, version string, deps []chartDep) []b
 	}
 
 	writeMemFile(t, memFS, memFS.Join(chartDir, "Chart.yaml"), chartYAML)
+	// A values.yaml makes the parsed chart carry a live values map, which is
+	// what the state-isolation regression test below mutates.
+	writeMemFile(t, memFS, memFS.Join(chartDir, "values.yaml"), "greeting: hello\n")
 
 	templatesDir := memFS.Join(chartDir, "templates")
 	require.NoError(t, memFS.MkdirAll(templatesDir))
