@@ -243,7 +243,9 @@ func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *test
 	// dependency tarball trips it. The budget is read when the loader runs,
 	// so this affects the code path under test.
 	originalLimit := archive.MaxDecompressedChartSize
+	//nolint:reassign // the test must temporarily lower helm's documented tunable budget to exercise the decompression guard
 	archive.MaxDecompressedChartSize = 16
+	//nolint:reassign // restore of the tunable above; same temporary override
 	t.Cleanup(func() { archive.MaxDecompressedChartSize = originalLimit })
 
 	depTarball := createChartTarball(t, "dep-chart", "2.0.0", nil)
