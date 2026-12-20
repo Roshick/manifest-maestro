@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-git/go-git/v5"
@@ -336,15 +337,16 @@ func createChartTarball(t *testing.T, name, version string, deps []chartDep) []b
 	chartDir := memFS.Join(memFS.Root, name)
 	require.NoError(t, memFS.MkdirAll(chartDir))
 
-	chartYAML := "apiVersion: v2\nname: " + name + "\nversion: " + version + "\n"
+	var chartYAML strings.Builder
+	chartYAML.WriteString("apiVersion: v2\nname: " + name + "\nversion: " + version + "\n")
 	if len(deps) > 0 {
-		chartYAML += "dependencies:\n"
+		chartYAML.WriteString("dependencies:\n")
 		for _, d := range deps {
-			chartYAML += "  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n"
+			chartYAML.WriteString("  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n")
 		}
 	}
 
-	writeMemFile(t, memFS, memFS.Join(chartDir, "Chart.yaml"), chartYAML)
+	writeMemFile(t, memFS, memFS.Join(chartDir, "Chart.yaml"), chartYAML.String())
 	// A values.yaml makes the parsed chart carry a live values map, which is
 	// what the state-isolation regression test below mutates.
 	writeMemFile(t, memFS, memFS.Join(chartDir, "values.yaml"), "greeting: hello\n")
@@ -362,15 +364,16 @@ func createChartTarball(t *testing.T, name, version string, deps []chartDep) []b
 func writeChartToDir(t *testing.T, dir, name, version string, deps []chartDep) {
 	t.Helper()
 
-	chartYAML := "apiVersion: v2\nname: " + name + "\nversion: " + version + "\n"
+	var chartYAML strings.Builder
+	chartYAML.WriteString("apiVersion: v2\nname: " + name + "\nversion: " + version + "\n")
 	if len(deps) > 0 {
-		chartYAML += "dependencies:\n"
+		chartYAML.WriteString("dependencies:\n")
 		for _, d := range deps {
-			chartYAML += "  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n"
+			chartYAML.WriteString("  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n")
 		}
 	}
 
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "Chart.yaml"), []byte(chartYAML), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Chart.yaml"), []byte(chartYAML.String()), 0644))
 
 	templatesDir := filepath.Join(dir, "templates")
 	require.NoError(t, os.MkdirAll(templatesDir, 0755))
