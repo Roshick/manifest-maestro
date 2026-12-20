@@ -156,12 +156,14 @@ func limitRequestBodySize(next http.Handler) http.Handler {
 		// is decoded.
 		buf, readErr := io.ReadAll(io.LimitReader(r.Body, maxRequestBodySize+1))
 		if readErr == nil && len(buf) > maxRequestBodySize {
-			render.Render(w, r, &APIError{
+			if renderErr := render.Render(w, r, &APIError{
 				StatusCode: http.StatusRequestEntityTooLarge,
 				Error: openapi.Error{
 					Title: utils.Ptr("Payload Too Large"),
 				},
-			})
+			}); renderErr != nil {
+				panic(renderErr)
+			}
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(buf))
