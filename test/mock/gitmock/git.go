@@ -12,10 +12,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 )
 
-type Impl struct {
-	mockRemoteReferencesValues map[string][]*plumbing.Reference
-	mockCloneCommitValues      map[string]*git.Repository
-}
+type Impl struct{}
 
 func New() *Impl {
 	return &Impl{}
