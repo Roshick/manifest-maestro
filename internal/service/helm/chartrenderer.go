@@ -134,7 +134,7 @@ func (r *ChartRenderer) render(
 		if err = yaml.Unmarshal([]byte(manifest.Content), &parsedContent); err != nil {
 			return nil, nil, err
 		}
-		if parsedContent == nil || len(parsedContent) == 0 {
+		if len(parsedContent) == 0 {
 			continue
 		}
 		parsedManifests = append(parsedManifests, openapi.Manifest{
@@ -148,7 +148,7 @@ func (r *ChartRenderer) render(
 			if err = yaml.Unmarshal([]byte(hook.Manifest), &parsedContent); err != nil {
 				return nil, nil, err
 			}
-			if parsedContent == nil || len(parsedContent) == 0 {
+			if len(parsedContent) == 0 {
 				continue
 			}
 			parsedManifests = append(parsedManifests, openapi.Manifest{
