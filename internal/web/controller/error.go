@@ -20,6 +20,7 @@ import (
 
 type APIError struct {
 	openapi.Error
+
 	StatusCode int `json:"-"`
 }
 

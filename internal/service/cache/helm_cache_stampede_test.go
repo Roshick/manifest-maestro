@@ -68,6 +68,7 @@ func (r *blockingHelmRemote) wait(ctx context.Context) error {
 
 type getOrSetProbe[T any] struct {
 	aucache.Cache[T]
+
 	calls chan struct{}
 }
 

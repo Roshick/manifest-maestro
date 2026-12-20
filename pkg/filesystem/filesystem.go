@@ -32,7 +32,8 @@ func New() *FileSystem {
 }
 
 type FileSystem struct {
+	filesys.FileSystem
+
 	Root      string
 	Separator string
-	filesys.FileSystem
 }
