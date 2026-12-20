@@ -85,7 +85,7 @@ func TestChartRenderer_Render_ConcurrentRenders_AreIsolated(t *testing.T) {
 	results := make([][]openapi.Manifest, workers)
 	errs := make([]error, workers)
 
-	for i := 0; i < workers; i++ {
+	for i := range workers {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -97,7 +97,7 @@ func TestChartRenderer_Render_ConcurrentRenders_AreIsolated(t *testing.T) {
 	}
 	wg.Wait()
 
-	for i := 0; i < workers; i++ {
+	for i := range workers {
 		require.NoError(t, errs[i])
 		require.Len(t, results[i], 1)
 		assert.Equal(t,

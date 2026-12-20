@@ -279,14 +279,14 @@ func TestKustomizationRenderer_SharedRenderer_ConcurrentRenders(t *testing.T) {
 	// goroutine must render its own filesystem, never a shared one.
 	kustomizations := make([]*Kustomization, goroutines)
 	ctx := t.Context()
-	for index := 0; index < goroutines; index++ {
+	for index := range goroutines {
 		kustomizations[index] = newMultiManifestTestKustomization(t, "shared")
 	}
 
 	results := make([]string, goroutines)
 	errs := make([]error, goroutines)
 	var waitGroup sync.WaitGroup
-	for index := 0; index < goroutines; index++ {
+	for index := range goroutines {
 		waitGroup.Add(1)
 		go func() {
 			defer waitGroup.Done()
