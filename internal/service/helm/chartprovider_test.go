@@ -342,7 +342,9 @@ func createChartTarball(t *testing.T, name, version string, deps []chartDep) []b
 	if len(deps) > 0 {
 		chartYAML.WriteString("dependencies:\n")
 		for _, d := range deps {
-			chartYAML.WriteString("  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n")
+			chartYAML.WriteString(
+				"  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n",
+			)
 		}
 	}
 
@@ -369,7 +371,9 @@ func writeChartToDir(t *testing.T, dir, name, version string, deps []chartDep) {
 	if len(deps) > 0 {
 		chartYAML.WriteString("dependencies:\n")
 		for _, d := range deps {
-			chartYAML.WriteString("  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n")
+			chartYAML.WriteString(
+				"  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n",
+			)
 		}
 	}
 
