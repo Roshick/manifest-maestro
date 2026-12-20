@@ -76,7 +76,7 @@ func (c *Cache[T]) GetOrSet(ctx context.Context, key string, loader func(context
 	if err != nil {
 		return nil, err
 	}
-	if err := c.Set(ctx, key, value, retention); err != nil {
+	if err = c.Set(ctx, key, value, retention); err != nil {
 		return nil, err
 	}
 	return &value, nil
