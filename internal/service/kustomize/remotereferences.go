@@ -134,10 +134,10 @@ func readKustomization(fileSystem *filesystem.FileSystem, dir string) (*types.Ku
 
 // localKustomizationPaths returns all entries that may refer to further kustomizations.
 func localKustomizationPaths(k *types.Kustomization) []string {
-	paths := make([]string, 0, len(k.Resources)+len(k.Components)+len(k.Bases))
+	// Bases is deprecated; readKustomization already folds it into Resources via FixKustomization.
+	paths := make([]string, 0, len(k.Resources)+len(k.Components))
 	paths = append(paths, k.Resources...)
-	paths = append(paths, k.Components...)
-	return append(paths, k.Bases...)
+	return append(paths, k.Components...)
 }
 
 // referencedPaths returns all entries of a kustomization that kustomize loads as file or directory.
