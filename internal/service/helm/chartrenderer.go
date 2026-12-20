@@ -22,6 +22,13 @@ const (
 
 type ChartRenderer struct {
 	defaultKubernetesAPIVersions []string
+
+	// renderEngine is a zero-config render engine reused across requests.
+	// helm's engine.Engine only holds immutable configuration and
+	// RenderWithContext builds all per-render template state fresh on each
+	// call ("RenderWithContext can be called repeatedly on the same engine"),
+	// so the engine carries no mutable state and is safe for concurrent use.
+	renderEngine engine.Engine
 }
 
 func NewChartRenderer(defaultKubernetesAPIVersions []string) *ChartRenderer {
@@ -94,8 +101,7 @@ func (r *ChartRenderer) render(
 		ChartMetadata: helmChart.Metadata(),
 	}
 
-	var renderEngine engine.Engine
-	files, err := renderEngine.Render(helmChart.chart, renderValues)
+	files, err := r.renderEngine.RenderWithContext(ctx, helmChart.chart, renderValues)
 	if err != nil {
 		return nil, nil, err
 	}

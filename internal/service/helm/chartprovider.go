@@ -13,7 +13,6 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
-	"github.com/Roshick/manifest-maestro/pkg/targz"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"golang.org/x/sync/errgroup"
 	"helm.sh/helm/v4/pkg/chart/loader/archive"
@@ -190,13 +189,19 @@ func (p *ChartProvider) buildChart(
 				if innerErr != nil {
 					return innerErr
 				}
-				// LoadArchive expands the chart into memory without the
-				// bounds targz.Extract applies, so validate the decompressed
-				// size first (decompression-bomb protection).
-				if innerErr = targz.CheckLimits(gCtx, bytes.NewReader(chartBytes)); innerErr != nil {
+				// Decompress the cached tarball exactly once: walk the
+				// gzip/tar stream into memory with helm's own loader and
+				// feed the resulting files back into the chart loader.
+				// A single BudgetedReader is shared with nested subcharts so
+				// helm's cumulative decompression limits (decompression-bomb
+				// protection) apply to the whole dependency tree, matching
+				// what loader.LoadArchive enforces internally.
+				budget := archive.NewBudgetedReader(archive.MaxDecompressedChartSize, archive.MaxChartTarEntryCount)
+				files, innerErr := archive.LoadArchiveFilesWithBudget(bytes.NewReader(chartBytes), budget)
+				if innerErr != nil {
 					return innerErr
 				}
-				dependencyChart, innerErr := loader.LoadArchive(bytes.NewReader(chartBytes))
+				dependencyChart, innerErr := loader.LoadFilesWithBudget(files, budget)
 				if innerErr != nil {
 					return innerErr
 				}

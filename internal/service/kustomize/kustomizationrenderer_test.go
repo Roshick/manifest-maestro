@@ -3,6 +3,7 @@ package kustomize
 import (
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
@@ -227,4 +228,116 @@ spec:
 		`[{"content":{"apiVersion":"v1","data":{"multiline":"line one\nline two\n","plain":"text"},"kind":"ConfigMap","metadata":{"annotations":{"quoted-bool":"true","quoted-number":"8080"},"labels":{"team":"platform"},"name":"values"}}},{"content":{"apiVersion":"example.com/v1","kind":"Values","metadata":{"labels":{"team":"platform"},"name":"typed"},"spec":{"alias":{"enabled":true,"replicas":3},"bigInt":12345678901234567,"bool":false,"date":"2024-01-02T00:00:00Z","defaults":{"enabled":true,"replicas":3},"empty":null,"emptyList":[],"emptyMap":{},"exponent":1000,"float":1.5,"hex":31,"int":42,"isNull":null,"isOn":"on","isYes":"yes","list":[1,"two",3.5,null],"merged":{"enabled":true,"replicas":5},"negative":-7,"octal":15,"tilde":null,"timestamp":"2024-01-02T03:04:05Z","version":1.1,"wholeFloat":2}}},{"content":{"apiVersion":"v1","data":{"bool":true,"float":1.25,"isNull":null,"isYes":"yes","number":1,"version":"1.10"},"kind":"ConfigMap","metadata":{"labels":{"team":"platform"},"name":"injected"}}}]`,
 		string(actual),
 	)
+}
+
+func newMultiManifestTestKustomization(t *testing.T, name string) *Kustomization {
+	t.Helper()
+	return newTestKustomization(t, map[string]string{
+		"kustomization.yaml": `resources:
+  - configmap.yaml
+  - secret.yaml
+`,
+		"configmap.yaml": `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ` + name + `
+data:
+  key: value
+`,
+		"secret.yaml": `apiVersion: v1
+kind: Secret
+metadata:
+  name: ` + name + `
+type: Opaque
+stringData:
+  token: s3cr3t
+`,
+	})
+}
+
+func renderManifestsJSON(t *testing.T, renderer *KustomizationRenderer, kustomization *Kustomization) string {
+	t.Helper()
+	manifests, err := renderer.Render(t.Context(), kustomization, nil)
+	require.NoError(t, err)
+	actual, err := json.Marshal(manifests)
+	require.NoError(t, err)
+	return string(actual)
+}
+
+func TestKustomizationRenderer_SharedRenderer_ConcurrentRenders(t *testing.T) {
+	// All goroutines share ONE renderer (and therefore one kustomizer), but each
+	// gets its own kustomization with its own filesystem, mirroring production where
+	// every request extracts its own files. Run with -race.
+	const goroutines = 16
+
+	renderer := NewKustomizationRenderer()
+	baseline := renderManifestsJSON(t, NewKustomizationRenderer(), newMultiManifestTestKustomization(t, "shared"))
+
+	// Build every kustomization up front on the test goroutine: the helpers use
+	// require (t.FailNow), which is only valid on the test goroutine, and each
+	// goroutine must render its own filesystem, never a shared one.
+	kustomizations := make([]*Kustomization, goroutines)
+	ctx := t.Context()
+	for index := 0; index < goroutines; index++ {
+		kustomizations[index] = newMultiManifestTestKustomization(t, "shared")
+	}
+
+	results := make([]string, goroutines)
+	errs := make([]error, goroutines)
+	var waitGroup sync.WaitGroup
+	for index := 0; index < goroutines; index++ {
+		waitGroup.Add(1)
+		go func() {
+			defer waitGroup.Done()
+			manifests, err := renderer.Render(ctx, kustomizations[index], nil)
+			if err != nil {
+				errs[index] = err
+				return
+			}
+			actual, err := json.Marshal(manifests)
+			if err != nil {
+				errs[index] = err
+				return
+			}
+			results[index] = string(actual)
+		}()
+	}
+	waitGroup.Wait()
+
+	for index := range results {
+		require.NoError(t, errs[index])
+		assert.Equal(t, baseline, results[index])
+	}
+}
+
+func TestKustomizationRenderer_SharedRenderer_DoesNotLeakStateBetweenRenders(t *testing.T) {
+	// Render A and B alternately through the SAME renderer: every render must start
+	// from a clean state, so results must be identical regardless of order and equal
+	// to what a fresh renderer produces.
+	shared := NewKustomizationRenderer()
+	fresh := NewKustomizationRenderer()
+
+	kustomizationA := newMultiManifestTestKustomization(t, "a")
+	kustomizationB := newTestKustomization(t, map[string]string{
+		"kustomization.yaml": `resources:
+  - configmap.yaml
+`,
+		"configmap.yaml": `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: b
+data:
+  other: thing
+`,
+	})
+
+	expectedA := renderManifestsJSON(t, fresh, kustomizationA)
+	expectedB := renderManifestsJSON(t, fresh, kustomizationB)
+
+	require.NotEqual(t, expectedA, expectedB, "sanity: A and B must differ")
+
+	assert.Equal(t, expectedA, renderManifestsJSON(t, shared, kustomizationA))
+	assert.Equal(t, expectedB, renderManifestsJSON(t, shared, kustomizationB))
+	assert.Equal(t, expectedA, renderManifestsJSON(t, shared, kustomizationA))
+	assert.Equal(t, expectedB, renderManifestsJSON(t, shared, kustomizationB))
 }
