@@ -440,7 +440,10 @@ func createCache[T any](a *Application, namespace string) (aucache.Cache[T], err
 		redisURL := a.ApplicationCfg.SynchronizationRedisURL
 		redisPassword := a.ApplicationCfg.SynchronizationRedisPassword
 		return aucache.NewRedisCache[T](redisURL, redisPassword, namespace)
-	default:
+	case config.SynchronizationMethodMemory, config.SynchronizationMethodUnknown:
+		// Unknown is unreachable: env parsing rejects invalid values and
+		// falls back to memory synchronization.
 		return aucache.NewMemoryCache[T](), nil
 	}
+	panic("unreachable: all synchronization methods handled above")
 }
