@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
@@ -232,10 +233,8 @@ func rejectUnsafeMember(name string) error {
 	if cleaned == ".." || strings.HasPrefix(cleaned, "../") {
 		return fmt.Errorf("failed to extract member '%s': path traversal is not allowed", name)
 	}
-	for _, segment := range strings.Split(cleaned, "/") {
-		if segment == ".." {
-			return fmt.Errorf("failed to extract member '%s': path traversal is not allowed", name)
-		}
+	if slices.Contains(strings.Split(cleaned, "/"), "..") {
+		return fmt.Errorf("failed to extract member '%s': path traversal is not allowed", name)
 	}
 	return nil
 }
