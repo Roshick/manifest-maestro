@@ -89,7 +89,7 @@ func (r *ChartRenderer) render(
 			if innerErr != nil {
 				return nil, nil, fmt.Errorf("failed to copy values: %w", innerErr)
 			}
-			if copiedValues, ok := valuesCopy.(common.Values); ok {
+			if copiedValues, copyOk := valuesCopy.(common.Values); copyOk {
 				mergedValues = copiedValues.AsMap()
 			}
 		}
