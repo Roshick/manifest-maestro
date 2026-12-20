@@ -88,7 +88,9 @@ func (r *ChartRenderer) render(
 			if innerErr != nil {
 				return nil, nil, fmt.Errorf("failed to copy values: %w", innerErr)
 			}
-			mergedValues = valuesCopy.(common.Values).AsMap()
+			if copiedValues, ok := valuesCopy.(common.Values); ok {
+				mergedValues = copiedValues.AsMap()
+			}
 		}
 	}
 	metadata := &openapi.HelmRenderMetadata{
