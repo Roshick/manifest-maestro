@@ -91,13 +91,13 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 func (c *ApplicationConfig) parseEnv() error {
 	return env.ParseWithOptions(c, env.Options{
 		FuncMap: map[reflect.Type]env.ParserFunc{
-			reflect.TypeOf(rsa.PrivateKey{}): func(v string) (any, error) {
+			reflect.TypeFor[rsa.PrivateKey](): func(v string) (any, error) {
 				return parseGithubPrivateKey(v)
 			},
-			reflect.TypeOf(SynchronizationMethod(0)): func(v string) (any, error) {
+			reflect.TypeFor[SynchronizationMethod](): func(v string) (any, error) {
 				return parseSynchronizationMethod(v)
 			},
-			reflect.TypeOf(HelmHostProviders{}): func(v string) (any, error) {
+			reflect.TypeFor[HelmHostProviders](): func(v string) (any, error) {
 				return parseHelmHostProviders(v)
 			},
 		},
