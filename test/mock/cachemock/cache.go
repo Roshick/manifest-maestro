@@ -60,6 +60,7 @@ func (c *Cache[T]) Get(_ context.Context, key string) (*T, error) {
 	defer c.mu.RUnlock()
 	v, ok := c.entries[key]
 	if !ok {
+		//nolint:nilnil // aucache.Cache[Entity].Get uses (nil, nil) as its documented-by-behaviour miss contract (both upstream memory and redis implementations do the same); a sentinel error would break interface conformance
 		return nil, nil
 	}
 	return &v, nil
