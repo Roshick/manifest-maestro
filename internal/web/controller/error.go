@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 
+	aulogging "github.com/StephanHCB/go-autumn-logging"
+	"github.com/go-chi/render"
+
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/git"
@@ -13,8 +16,6 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
 	"github.com/Roshick/manifest-maestro/internal/utils"
-	aulogging "github.com/StephanHCB/go-autumn-logging"
-	"github.com/go-chi/render"
 )
 
 type APIError struct {

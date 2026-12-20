@@ -10,9 +10,6 @@ import (
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	"github.com/Roshick/go-autumn-web/auth"
-	"github.com/Roshick/manifest-maestro/internal/client"
-	"github.com/Roshick/manifest-maestro/internal/service/cache"
-	"github.com/Roshick/manifest-maestro/internal/web/controller"
 	"github.com/google/go-github/v93/github"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
@@ -22,7 +19,13 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/trace"
 
+	"github.com/Roshick/manifest-maestro/internal/client"
+	"github.com/Roshick/manifest-maestro/internal/service/cache"
+	"github.com/Roshick/manifest-maestro/internal/web/controller"
+
 	logging "github.com/Roshick/go-autumn-slog"
+	aulogging "github.com/StephanHCB/go-autumn-logging"
+
 	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/clock"
 	augit "github.com/Roshick/manifest-maestro/internal/repository/git"
@@ -30,7 +33,6 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
 	"github.com/Roshick/manifest-maestro/internal/web"
-	aulogging "github.com/StephanHCB/go-autumn-logging"
 )
 
 type Clock interface {

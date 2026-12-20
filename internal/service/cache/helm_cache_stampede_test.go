@@ -10,9 +10,10 @@ import (
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+	"github.com/stretchr/testify/require"
+
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/utils"
-	"github.com/stretchr/testify/require"
 )
 
 const helmStampedeRequestCount = 20
@@ -87,7 +88,12 @@ func (c *getOrSetProbe[T]) GetOrSet(
 	return c.Cache.GetOrSet(ctx, key, loader, retention)
 }
 
-func assertConcurrentHelmLoadsCoalesce(t *testing.T, remote *blockingHelmRemote, cacheCalls <-chan struct{}, retrieve func(context.Context) error) {
+func assertConcurrentHelmLoadsCoalesce(
+	t *testing.T,
+	remote *blockingHelmRemote,
+	cacheCalls <-chan struct{},
+	retrieve func(context.Context) error,
+) {
 	t.Helper()
 
 	ctx := context.Background()

@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
 	"sigs.k8s.io/kustomize/api/krusty"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
 )
 
 // KustomizationRenderer renders Kustomize manifests.

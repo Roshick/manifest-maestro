@@ -7,6 +7,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"helm.sh/helm/v4/pkg/chart/loader/archive"
+
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/utils"
@@ -15,10 +20,6 @@ import (
 	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
 	"github.com/Roshick/manifest-maestro/test/mock/gitmock"
 	"github.com/Roshick/manifest-maestro/test/mock/helmremotemock"
-	"github.com/go-git/go-git/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"helm.sh/helm/v4/pkg/chart/loader/archive"
 )
 
 func setupChartProvider(t *testing.T) (*ChartProvider, *helmremotemock.ChartMock, *gitmock.Mock) {

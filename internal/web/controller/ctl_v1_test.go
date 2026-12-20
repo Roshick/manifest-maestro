@@ -31,7 +31,12 @@ func doRequest(r http.Handler, path string, body []byte, username string, passwo
 }
 
 func TestV1Controller_RequiresBasicAuth(t *testing.T) {
-	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
+	r := newTestRouter(
+		t,
+		[]auth.AuthorizationFn{
+			auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"}),
+		},
+	)
 	path := "/rest/api/v1/helm/actions/render-chart"
 
 	require.Equal(t, http.StatusUnauthorized, doRequest(r, path, []byte("{}"), "", ""))
@@ -48,19 +53,37 @@ func TestV1Controller_RejectsAllRequestsWithoutAuthFns(t *testing.T) {
 }
 
 func TestV1Controller_RejectsOversizedBodies(t *testing.T) {
-	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
+	r := newTestRouter(
+		t,
+		[]auth.AuthorizationFn{
+			auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"}),
+		},
+	)
 	body := []byte(`{"reference":{},"parameters":{"valuesFlat":["` + strings.Repeat("a", maxRequestBodySize) + `"]}}`)
 
 	// Oversized bodies must be 413, not a generic 400 decode error.
-	require.Equal(t, http.StatusRequestEntityTooLarge, doRequest(r, "/rest/api/v1/helm/actions/render-chart", body, "user", "secret"))
+	require.Equal(
+		t,
+		http.StatusRequestEntityTooLarge,
+		doRequest(r, "/rest/api/v1/helm/actions/render-chart", body, "user", "secret"),
+	)
 }
 
 func TestV1Controller_ListChartVersionsIsNotRouted(t *testing.T) {
-	r := newTestRouter(t, []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})})
+	r := newTestRouter(
+		t,
+		[]auth.AuthorizationFn{
+			auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"}),
+		},
+	)
 	body := []byte(`{"reference":{}}`)
 
 	// The unimplemented stub endpoints were removed from the API.
-	require.Equal(t, http.StatusNotFound, doRequest(r, "/rest/api/v1/helm/actions/list-chart-versions", body, "user", "secret"))
+	require.Equal(
+		t,
+		http.StatusNotFound,
+		doRequest(r, "/rest/api/v1/helm/actions/list-chart-versions", body, "user", "secret"),
+	)
 	require.Equal(t, http.StatusNotFound, doRequest(r, "/rest/api/v1/helm/actions/list-charts", body, "user", "secret"))
 }
 
@@ -79,7 +102,11 @@ func TestProfilerController_RequiresAuth(t *testing.T) {
 	}
 
 	r := chi.NewRouter()
-	NewProfilerController([]auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})}).WireUp(t.Context(), r)
+	NewProfilerController(
+		[]auth.AuthorizationFn{
+			auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"}),
+		},
+	).WireUp(t.Context(), r)
 	req := httptest.NewRequest(http.MethodGet, "/debug/pprof/", nil)
 	req.SetBasicAuth("user", "secret")
 	rec := httptest.NewRecorder()

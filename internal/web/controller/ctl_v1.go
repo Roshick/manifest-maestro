@@ -10,13 +10,15 @@ import (
 	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/Roshick/go-autumn-web/logging"
 	"github.com/Roshick/go-autumn-web/validation"
+	"github.com/go-chi/render"
+
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
 	"github.com/Roshick/manifest-maestro/internal/utils"
-	"github.com/go-chi/render"
+
+	"github.com/go-chi/chi/v5"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/go-chi/chi/v5"
 )
 
 // maxRequestBodySize limits request bodies, which mainly consist of values and manifest injections.

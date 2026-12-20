@@ -6,10 +6,11 @@ import (
 	"sync"
 	"testing"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 )
 
 func newTestKustomization(t *testing.T, files map[string]string) *Kustomization {

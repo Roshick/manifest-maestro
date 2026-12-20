@@ -8,8 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Roshick/manifest-maestro/internal/config"
 	"oras.land/oras-go/v2"
+
+	"github.com/Roshick/manifest-maestro/internal/config"
 )
 
 type HelmRemote struct {

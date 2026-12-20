@@ -4,10 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
-	"github.com/Roshick/manifest-maestro/test/mock/helmremotemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
+	"github.com/Roshick/manifest-maestro/test/mock/helmremotemock"
 )
 
 func validIndexYAML() []byte {

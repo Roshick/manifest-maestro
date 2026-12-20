@@ -13,8 +13,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/go-git/go-billy/v5"
+
+	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 )
@@ -126,7 +127,11 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 
 		memberCount++
 		if memberCount > maxMemberCount {
-			return fmt.Errorf("failed to extract archive from '%s': too many members (limit %d)", targetPath, maxMemberCount)
+			return fmt.Errorf(
+				"failed to extract archive from '%s': too many members (limit %d)",
+				targetPath,
+				maxMemberCount,
+			)
 		}
 
 		filePath := fileSystem.Join(targetPath, header.Name)

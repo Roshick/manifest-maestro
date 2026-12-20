@@ -56,6 +56,10 @@ import (
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	"github.com/Roshick/go-autumn-web/auth"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-git/go-git/v5"
+	"github.com/stretchr/testify/require"
+
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
@@ -63,9 +67,6 @@ import (
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/pkg/targz"
 	"github.com/Roshick/manifest-maestro/test/mock/gitmock"
-	"github.com/go-chi/chi/v5"
-	"github.com/go-git/go-git/v5"
-	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -208,7 +209,11 @@ func loadScenario(t testing.TB, dir string) (http.Handler, []request, *remoteSta
 	}
 
 	// same composition as internal/wiring with the default (in-memory) caches
-	gitRepositoryCache := cache.NewGitRepositoryCache(gitMock, aucache.NewMemoryCache[string](), aucache.NewMemoryCache[[]byte]())
+	gitRepositoryCache := cache.NewGitRepositoryCache(
+		gitMock,
+		aucache.NewMemoryCache[string](),
+		aucache.NewMemoryCache[[]byte](),
+	)
 	helmIndexCache := cache.NewHelmIndexCache(remote, aucache.NewMemoryCache[[]byte]())
 	helmChartCache := cache.NewHelmChartCache(remote, helmIndexCache, aucache.NewMemoryCache[[]byte]())
 	router := chi.NewRouter()

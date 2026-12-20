@@ -9,12 +9,13 @@ import (
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
-	"github.com/Roshick/manifest-maestro/pkg/filesystem"
-	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
-	"github.com/Roshick/manifest-maestro/test/mock/gitmock"
 	"github.com/go-git/go-git/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/pkg/filesystem"
+	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
+	"github.com/Roshick/manifest-maestro/test/mock/gitmock"
 )
 
 func TestGitRepositoryCache_RetrieveRepository_CacheMiss(t *testing.T) {
@@ -48,7 +49,12 @@ func TestGitRepositoryCache_RetrieveRepository_CacheHit(t *testing.T) {
 	cacheMock := cachemock.New[[]byte]()
 
 	// Pre-populate cache
-	_ = cacheMock.Set(ctx, "https://example.com/repo.git|abc123commithashthatisfortycharactersss", []byte("cached-tarball"), 0)
+	_ = cacheMock.Set(
+		ctx,
+		"https://example.com/repo.git|abc123commithashthatisfortycharactersss",
+		[]byte("cached-tarball"),
+		0,
+	)
 
 	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock)
 
@@ -209,7 +215,11 @@ func TestGitRepositoryCacheBranchCloneDoesNotCollideWithPinnedRefLookup(t *testi
 					return nil, ctx.Err()
 				}
 			})
-		gitRepoCache := NewGitRepositoryCache(gitMock, aucache.NewMemoryCache[string](), aucache.NewMemoryCache[[]byte]())
+		gitRepoCache := NewGitRepositoryCache(
+			gitMock,
+			aucache.NewMemoryCache[string](),
+			aucache.NewMemoryCache[[]byte](),
+		)
 
 		type result struct {
 			tarball []byte
@@ -239,7 +249,12 @@ func TestGitRepositoryCacheBranchCloneDoesNotCollideWithPinnedRefLookup(t *testi
 			require.NoError(t, result.err)
 			assert.NotEmpty(t, result.tarball)
 		}
-		assert.Equal(t, int32(2), gitMock.ToHashCallCount.Load(), "branch and pinned references must resolve independently")
+		assert.Equal(
+			t,
+			int32(2),
+			gitMock.ToHashCallCount.Load(),
+			"branch and pinned references must resolve independently",
+		)
 		assert.Equal(t, int32(1), gitMock.CloneCommitCallCount.Load(), "both requests must share the same tarball load")
 	})
 }
@@ -273,7 +288,11 @@ func TestGitRepositoryCacheDeduplicatesConcurrentMisses(t *testing.T) {
 					return nil, ctx.Err()
 				}
 			})
-		gitRepoCache := NewGitRepositoryCache(gitMock, aucache.NewMemoryCache[string](), aucache.NewMemoryCache[[]byte]())
+		gitRepoCache := NewGitRepositoryCache(
+			gitMock,
+			aucache.NewMemoryCache[string](),
+			aucache.NewMemoryCache[[]byte](),
+		)
 
 		var wg sync.WaitGroup
 		results := make(chan error, requestCount)

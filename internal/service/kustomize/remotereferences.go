@@ -35,7 +35,11 @@ func rejectRemoteReferences(fileSystem *filesystem.FileSystem, rootPath string) 
 		}
 		for _, path := range referencedPaths(kustomization) {
 			if isRemoteReference(path) {
-				return fmt.Errorf("kustomization '%s' references remote location '%s', only local files are supported", filePath, path)
+				return fmt.Errorf(
+					"kustomization '%s' references remote location '%s', only local files are supported",
+					filePath,
+					path,
+				)
 			}
 		}
 		for _, path := range localKustomizationPaths(kustomization) {

@@ -23,7 +23,11 @@ func TestGitHubAuthTransportCachesInstallationToken(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "/access_tokens") {
 			tokenRequests.Add(1)
 			w.WriteHeader(http.StatusCreated)
-			_, _ = fmt.Fprintf(w, `{"token":"installation-token","expires_at":"%s"}`, time.Now().Add(time.Hour).Format(time.RFC3339))
+			_, _ = fmt.Fprintf(
+				w,
+				`{"token":"installation-token","expires_at":"%s"}`,
+				time.Now().Add(time.Hour).Format(time.RFC3339),
+			)
 			return
 		}
 		apiRequests.Add(1)

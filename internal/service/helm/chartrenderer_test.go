@@ -5,12 +5,13 @@ import (
 	"sync"
 	"testing"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/chart/common"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 func newRenderTestChart() *Chart {
@@ -34,10 +35,14 @@ func newRenderTestChart() *Chart {
 func TestChartRenderer_Render_SimpleChart(t *testing.T) {
 	renderer := NewChartRenderer([]string{"v1"})
 
-	manifests, metadata, err := renderer.Render(context.Background(), newRenderTestChart(), &openapi.HelmRenderParameters{
-		ReleaseName: utils.Ptr("rel"),
-		Namespace:   utils.Ptr("ns"),
-	})
+	manifests, metadata, err := renderer.Render(
+		context.Background(),
+		newRenderTestChart(),
+		&openapi.HelmRenderParameters{
+			ReleaseName: utils.Ptr("rel"),
+			Namespace:   utils.Ptr("ns"),
+		},
+	)
 
 	require.NoError(t, err)
 	require.Len(t, manifests, 1)

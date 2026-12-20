@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/memfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 )
 
 func TestCompressAndExtract_Roundtrip(t *testing.T) {

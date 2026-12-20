@@ -9,12 +9,13 @@ import (
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+	aulogging "github.com/StephanHCB/go-autumn-logging"
+
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/repository/helmremote"
 	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/pkg/targz"
-	aulogging "github.com/StephanHCB/go-autumn-logging"
 )
 
 const (
@@ -143,7 +144,9 @@ func (c *HelmChartCache) retrieveChart(
 	retention time.Duration,
 ) ([]byte, error) {
 	chartBytes, err := c.chartCache.GetOrSet(ctx, cacheKey, func(loadCtx context.Context) ([]byte, error) {
-		aulogging.Logger.Ctx(loadCtx).Info().Printf("cache miss for helm chart with key '%s', retrieving from remote", cacheKey)
+		aulogging.Logger.Ctx(loadCtx).
+			Info().
+			Printf("cache miss for helm chart with key '%s', retrieving from remote", cacheKey)
 		return c.helmRemote.GetChart(loadCtx, *chartURL)
 	}, retention)
 	if err != nil {

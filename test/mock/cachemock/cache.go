@@ -65,7 +65,12 @@ func (c *Cache[T]) Get(_ context.Context, key string) (*T, error) {
 	return &v, nil
 }
 
-func (c *Cache[T]) GetOrSet(ctx context.Context, key string, loader func(context.Context) (T, error), retention time.Duration) (*T, error) {
+func (c *Cache[T]) GetOrSet(
+	ctx context.Context,
+	key string,
+	loader func(context.Context) (T, error),
+	retention time.Duration,
+) (*T, error) {
 	if cached, err := c.Get(ctx, key); err != nil {
 		return nil, err
 	} else if cached != nil {
