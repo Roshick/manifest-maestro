@@ -2,6 +2,7 @@ package cachemock
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 )
@@ -22,9 +23,7 @@ func (c *Cache[T]) Entries(_ context.Context) (map[string]T, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	out := make(map[string]T, len(c.entries))
-	for k, v := range c.entries {
-		out[k] = v
-	}
+	maps.Copy(out, c.entries)
 	return out, nil
 }
 
