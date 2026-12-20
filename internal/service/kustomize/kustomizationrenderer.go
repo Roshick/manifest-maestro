@@ -11,10 +11,21 @@ import (
 	"sigs.k8s.io/kustomize/api/krusty"
 )
 
-type KustomizationRenderer struct{}
+// KustomizationRenderer renders Kustomize manifests.
+//
+// The kustomizer is shared across all render calls: krusty.Kustomizer is safe to
+// reuse ("One may call Run any number of times, on any number of internal paths")
+// and all of its mutable state (loader, KustTarget, ResMap) is allocated locally
+// inside Run, while its Options and DepProvider are read-only. Sharing it amortizes
+// the one-time kustomize/kyaml initialization cost per process instead of per render.
+type KustomizationRenderer struct {
+	kustomizer *krusty.Kustomizer
+}
 
 func NewKustomizationRenderer() *KustomizationRenderer {
-	return &KustomizationRenderer{}
+	return &KustomizationRenderer{
+		kustomizer: krusty.MakeKustomizer(krusty.MakeDefaultOptions()),
+	}
 }
 
 func (k *KustomizationRenderer) Render(
@@ -38,8 +49,6 @@ func (k *KustomizationRenderer) render(
 	if parameters != nil {
 		actualParameters = *parameters
 	}
-
-	kustomizer := krusty.MakeKustomizer(krusty.MakeDefaultOptions())
 
 	for _, injection := range actualParameters.ManifestInjections {
 		if injection.FileName == "" {
@@ -77,7 +86,7 @@ func (k *KustomizationRenderer) render(
 		return nil, err
 	}
 
-	manifests, err := kustomizer.Run(kustomization.fileSystem, kustomization.targetPath)
+	manifests, err := k.kustomizer.Run(kustomization.fileSystem, kustomization.targetPath)
 	if err != nil {
 		return nil, err
 	}
