@@ -1,10 +1,7 @@
 package filesystem
 
 import (
-	"io"
 	"path/filepath"
-
-	"github.com/go-git/go-billy/v5"
 
 	"sigs.k8s.io/kustomize/kyaml/filesys"
 )
@@ -38,48 +35,4 @@ type FileSystem struct {
 	Root      string
 	Separator string
 	filesys.FileSystem
-}
-
-func CopyFromBillyToFileSystem(origin billy.Filesystem, fileSystem *FileSystem) error {
-	var copyRecursively func(currentPath string) error
-	copyRecursively = func(currentPath string) error {
-		files, err := origin.ReadDir(currentPath)
-		if err != nil {
-			return err
-		}
-
-		for _, file := range files {
-			fileName := fileSystem.Join(currentPath, file.Name())
-			if file.IsDir() {
-				if innerErr := fileSystem.MkdirAll(fileName); innerErr != nil {
-					return innerErr
-				}
-				if innerErr := copyRecursively(fileName); innerErr != nil {
-					return innerErr
-				}
-			} else {
-				src, innerErr := origin.Open(fileName)
-				if innerErr != nil {
-					return innerErr
-				}
-
-				dst, innerErr := fileSystem.Create(fileName)
-				if innerErr != nil {
-					return innerErr
-				}
-
-				if _, innerErr = io.Copy(dst, src); innerErr != nil {
-					return innerErr
-				}
-				if innerErr = dst.Close(); innerErr != nil {
-					return innerErr
-				}
-				if innerErr = src.Close(); innerErr != nil {
-					return innerErr
-				}
-			}
-		}
-		return nil
-	}
-	return copyRecursively("")
 }
