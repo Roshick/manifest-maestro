@@ -192,7 +192,7 @@ func buildOCIProviderFromRaw(raw helmHostProviderRaw) getter.Provider {
 	return getter.Provider{Schemes: schemes, New: func(options ...getter.Option) (getter.Getter, error) {
 		if username != "" && password != "" {
 			client, err := registry.NewClient(
-				registry.ClientOptBasicAuth(username, password),
+				registry.ClientOptBasicAuthAllHosts(username, password),
 			)
 			if err != nil {
 				return nil, err
