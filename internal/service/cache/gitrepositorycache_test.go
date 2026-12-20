@@ -22,7 +22,7 @@ func TestGitRepositoryCache_RetrieveRepository_CacheMiss(t *testing.T) {
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
-		WithToHash(func(_ context.Context, _ string, ref string) (string, error) {
+		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
 			return "abc123commithashthatisfortycharactersss", nil
 		}).
 		WithCloneCommit(func(_ context.Context, _ string, _ string) (*git.Repository, error) {
@@ -42,7 +42,7 @@ func TestGitRepositoryCache_RetrieveRepository_CacheHit(t *testing.T) {
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
-		WithToHash(func(_ context.Context, _ string, ref string) (string, error) {
+		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
 			return "abc123commithashthatisfortycharactersss", nil
 		})
 	refCacheMock := cachemock.New[string]()
@@ -113,7 +113,7 @@ func TestGitRepositoryCache_RetrieveRepository_ToHashCalledOnce(t *testing.T) {
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
-		WithToHash(func(_ context.Context, _ string, ref string) (string, error) {
+		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
 			return "abc123commithashthatisfortycharactersss", nil
 		}).
 		WithCloneCommit(func(_ context.Context, _ string, _ string) (*git.Repository, error) {
@@ -137,7 +137,7 @@ func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_ToHashCallCount(t *te
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
-		WithToHash(func(_ context.Context, _ string, ref string) (string, error) {
+		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
 			return "abc123commithashthatisfortycharactersss", nil
 		}).
 		WithCloneCommit(func(_ context.Context, _ string, _ string) (*git.Repository, error) {
@@ -165,7 +165,7 @@ func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_CacheHit(t *testing.T
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
-		WithToHash(func(_ context.Context, _ string, ref string) (string, error) {
+		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
 			return "abc123commithashthatisfortycharactersss", nil
 		}).
 		WithCloneCommit(func(_ context.Context, _ string, _ string) (*git.Repository, error) {

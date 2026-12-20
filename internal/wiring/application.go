@@ -394,7 +394,7 @@ func (a *Application) createMetricsController(_ context.Context) {
 	a.MetricsCtl = controller.NewMetricsController()
 }
 
-func (a *Application) createProfilerController(ctx context.Context) {
+func (a *Application) createProfilerController(_ context.Context) {
 	a.ProfilerCtl = controller.NewProfilerController(a.AuthorizationFns)
 }
 
