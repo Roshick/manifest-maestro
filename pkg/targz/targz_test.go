@@ -1,5 +1,4 @@
-//nolint:testpackage // reassigns the package-level limit variables under test (maxMemberCount, maxMemberSize, maxTotalSize)
-package targz
+package targz_test
 
 import (
 	"archive/tar"
@@ -16,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
+	"github.com/Roshick/manifest-maestro/pkg/targz"
 )
 
 func TestCompressAndExtract_Roundtrip(t *testing.T) {
@@ -31,13 +31,13 @@ func TestCompressAndExtract_Roundtrip(t *testing.T) {
 
 	// Compress
 	var buf bytes.Buffer
-	err := Compress(ctx, srcFS, srcFS.Root, "", &buf)
+	err := targz.Compress(ctx, srcFS, srcFS.Root, "", &buf)
 	require.NoError(t, err)
 	assert.NotEmpty(t, buf.Bytes())
 
 	// Extract
 	dstFS := filesystem.New()
-	err = Extract(ctx, dstFS, &buf, dstFS.Root)
+	err = targz.Extract(ctx, dstFS, &buf, dstFS.Root)
 	require.NoError(t, err)
 
 	// Verify all files exist
@@ -54,12 +54,12 @@ func TestCompressAndExtract_WithSubPath(t *testing.T) {
 
 	// Compress with a target sub-path
 	var buf bytes.Buffer
-	err := Compress(ctx, srcFS, srcFS.Root, "mychart", &buf)
+	err := targz.Compress(ctx, srcFS, srcFS.Root, "mychart", &buf)
 	require.NoError(t, err)
 
 	// Extract
 	dstFS := filesystem.New()
-	err = Extract(ctx, dstFS, &buf, dstFS.Root)
+	err = targz.Extract(ctx, dstFS, &buf, dstFS.Root)
 	require.NoError(t, err)
 
 	// File should be under the sub-path
@@ -71,7 +71,7 @@ func TestCompress_NonExistentSource(t *testing.T) {
 	srcFS := filesystem.New()
 
 	var buf bytes.Buffer
-	err := Compress(ctx, srcFS, srcFS.Join(srcFS.Root, "nonexistent"), "", &buf)
+	err := targz.Compress(ctx, srcFS, srcFS.Join(srcFS.Root, "nonexistent"), "", &buf)
 	assert.Error(t, err)
 }
 
@@ -79,7 +79,7 @@ func TestExtract_EmptyArchive(t *testing.T) {
 	ctx := context.Background()
 	dstFS := filesystem.New()
 
-	err := Extract(ctx, dstFS, bytes.NewReader([]byte{}), dstFS.Root)
+	err := targz.Extract(ctx, dstFS, bytes.NewReader([]byte{}), dstFS.Root)
 	assert.Error(t, err)
 }
 
@@ -107,14 +107,14 @@ func TestCompressAndExtract_LargerPayload(t *testing.T) {
 
 	// Compress
 	var buf bytes.Buffer
-	err := Compress(ctx, srcFS, srcFS.Root, "", &buf)
+	err := targz.Compress(ctx, srcFS, srcFS.Root, "", &buf)
 	require.NoError(t, err)
 	compressedSize := buf.Len()
 	t.Logf("Compressed %d files into %d bytes", len(files), compressedSize)
 
 	// Extract
 	dstFS := filesystem.New()
-	err = Extract(ctx, dstFS, &buf, dstFS.Root)
+	err = targz.Extract(ctx, dstFS, &buf, dstFS.Root)
 	require.NoError(t, err)
 
 	// Verify all files
@@ -152,13 +152,13 @@ func TestCompressFromBilly_Roundtrip(t *testing.T) {
 
 	// Compress from billy
 	var buf bytes.Buffer
-	err := CompressFromBilly(ctx, billyFS, &buf)
+	err := targz.CompressFromBilly(ctx, billyFS, &buf)
 	require.NoError(t, err)
 	assert.NotEmpty(t, buf.Bytes())
 
 	// Extract into in-memory filesystem
 	dstFS := filesystem.New()
-	err = Extract(ctx, dstFS, &buf, dstFS.Root)
+	err = targz.Extract(ctx, dstFS, &buf, dstFS.Root)
 	require.NoError(t, err)
 
 	// Verify files
@@ -204,7 +204,7 @@ func TestExtract_RejectsPathTraversal(t *testing.T) {
 	})
 
 	targetPath := dstFS.Join(dstFS.Root, "target")
-	err := Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
+	err := targz.Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "path traversal is not allowed")
 
@@ -221,7 +221,7 @@ func TestExtract_RejectsNestedPathTraversal(t *testing.T) {
 	})
 
 	targetPath := dstFS.Join(dstFS.Root, "target")
-	err := Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
+	err := targz.Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "path traversal is not allowed")
 }
@@ -236,7 +236,7 @@ func TestExtract_AllowsInternalRelativeSegments(t *testing.T) {
 	})
 
 	targetPath := dstFS.Join(dstFS.Root, "target")
-	err := Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
+	err := targz.Extract(ctx, dstFS, bytes.NewReader(archive), targetPath)
 	require.NoError(t, err)
 	assertFileContent(t, dstFS, dstFS.Join(targetPath, "file.txt"), "safe content")
 }
@@ -257,7 +257,7 @@ func TestExtract_RejectsUnsupportedFileType(t *testing.T) {
 	require.NoError(t, tw.Close())
 	require.NoError(t, gzw.Close())
 
-	err := Extract(ctx, dstFS, bytes.NewReader(buf.Bytes()), dstFS.Root)
+	err := targz.Extract(ctx, dstFS, bytes.NewReader(buf.Bytes()), dstFS.Root)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported type")
 }
@@ -286,7 +286,7 @@ func TestExtract_RejectsPathTraversalMembers(t *testing.T) {
 			require.NoError(t, tw.Close())
 			require.NoError(t, gzw.Close())
 
-			err = Extract(ctx, dstFS, bytes.NewReader(buf.Bytes()), dstFS.Root)
+			err = targz.Extract(ctx, dstFS, bytes.NewReader(buf.Bytes()), dstFS.Root)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), memberName)
 			assert.False(t, dstFS.Exists("/pwned.txt"))
@@ -298,9 +298,8 @@ func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("member count", func(t *testing.T) {
-		old := maxMemberCount
-		maxMemberCount = 2
-		defer func() { maxMemberCount = old }()
+		limits := targz.DefaultLimits()
+		limits.MaxMemberCount = 2
 
 		dstFS := filesystem.New()
 		archive := createArchive(t, map[string]string{
@@ -308,36 +307,34 @@ func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
 			"b.txt": "bbb",
 			"c.txt": "ccc",
 		})
-		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		err := targz.ExtractWithLimits(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"), limits)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "too many members")
 	})
 
 	t.Run("per-member size", func(t *testing.T) {
-		old := maxMemberSize
-		maxMemberSize = 16
-		defer func() { maxMemberSize = old }()
+		limits := targz.DefaultLimits()
+		limits.MaxMemberSize = 16
 
 		dstFS := filesystem.New()
 		archive := createArchive(t, map[string]string{
 			"big.txt": strings.Repeat("x", 100),
 		})
-		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		err := targz.ExtractWithLimits(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"), limits)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "exceeds per-file limit")
 	})
 
 	t.Run("total size", func(t *testing.T) {
-		old := maxTotalSize
-		maxTotalSize = 50
-		defer func() { maxTotalSize = old }()
+		limits := targz.DefaultLimits()
+		limits.MaxTotalSize = 50
 
 		dstFS := filesystem.New()
 		archive := createArchive(t, map[string]string{
 			"one.txt": strings.Repeat("x", 40),
 			"two.txt": strings.Repeat("y", 40),
 		})
-		err := Extract(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"))
+		err := targz.ExtractWithLimits(ctx, dstFS, bytes.NewReader(archive), dstFS.Join(dstFS.Root, "target"), limits)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "total decompressed size")
 	})
@@ -347,14 +344,13 @@ func TestCheckLimits_EnforcesDecompressionLimits(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("member size", func(t *testing.T) {
-		old := maxMemberSize
-		maxMemberSize = 16
-		defer func() { maxMemberSize = old }()
+		limits := targz.DefaultLimits()
+		limits.MaxMemberSize = 16
 
 		archive := createArchive(t, map[string]string{
 			"big.txt": strings.Repeat("x", 100),
 		})
-		err := CheckLimits(ctx, bytes.NewReader(archive))
+		err := targz.CheckLimitsWith(ctx, bytes.NewReader(archive), limits)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "exceeds per-file limit")
 	})
@@ -363,6 +359,6 @@ func TestCheckLimits_EnforcesDecompressionLimits(t *testing.T) {
 		archive := createArchive(t, map[string]string{
 			"ok.txt": "fine",
 		})
-		require.NoError(t, CheckLimits(ctx, bytes.NewReader(archive)))
+		require.NoError(t, targz.CheckLimits(ctx, bytes.NewReader(archive)))
 	})
 }
