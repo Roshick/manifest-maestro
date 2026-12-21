@@ -48,37 +48,50 @@ func Compress(
 		if err != nil {
 			return err
 		}
-		if !fileInfo.Mode().IsRegular() {
-			return fmt.Errorf("cannot compress irregular file '%s'", filePath)
-		}
-		if fileInfo.IsDir() {
-			return nil
-		}
-
-		header, err := tar.FileInfoHeader(fileInfo, fileInfo.Name())
-		if err != nil {
-			return err
-		}
-		header.Name = strings.TrimPrefix(filePath, sourcePath)
-		header.Name = strings.TrimPrefix(header.Name, fileSystem.Separator)
-		header.Name = fileSystem.Join(targetSubPath, header.Name)
-		if err = tw.WriteHeader(header); err != nil {
-			return err
-		}
-
-		file, err := fileSystem.Open(filePath)
-		if err != nil {
-			return err
-		}
-		if _, err = io.Copy(tw, file); err != nil {
-			_ = file.Close()
-			return err
-		}
-		if err = file.Close(); err != nil {
-			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to close '%s'", filePath)
-		}
-		return nil
+		return compressFileEntry(ctx, fileSystem, tw, sourcePath, targetSubPath, filePath, fileInfo)
 	})
+}
+
+// compressFileEntry writes a single regular file from the walked tree into the tar stream.
+func compressFileEntry(
+	ctx context.Context,
+	fileSystem *filesystem.FileSystem,
+	tw *tar.Writer,
+	sourcePath string,
+	targetSubPath string,
+	filePath string,
+	fileInfo fs.FileInfo,
+) error {
+	if !fileInfo.Mode().IsRegular() {
+		return fmt.Errorf("cannot compress irregular file '%s'", filePath)
+	}
+	if fileInfo.IsDir() {
+		return nil
+	}
+
+	header, err := tar.FileInfoHeader(fileInfo, fileInfo.Name())
+	if err != nil {
+		return err
+	}
+	header.Name = strings.TrimPrefix(filePath, sourcePath)
+	header.Name = strings.TrimPrefix(header.Name, fileSystem.Separator)
+	header.Name = fileSystem.Join(targetSubPath, header.Name)
+	if err = tw.WriteHeader(header); err != nil {
+		return err
+	}
+
+	file, err := fileSystem.Open(filePath)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(tw, file); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err = file.Close(); err != nil {
+		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to close '%s'", filePath)
+	}
+	return nil
 }
 
 // Limits applied while extracting an archive to bound the memory a single
