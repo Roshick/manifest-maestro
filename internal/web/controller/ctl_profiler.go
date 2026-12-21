@@ -7,7 +7,6 @@ import (
 	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-
 )
 
 // NewProfilerController creates the controller for the profiler, which is only accessible with valid
