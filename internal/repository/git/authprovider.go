@@ -30,12 +30,16 @@ func NewGitHubAppAuthProvider(
 	}
 }
 
+// tokenRefreshMargin is the window before expiry within which the cached
+// GitHub App installation token is proactively refreshed.
+const tokenRefreshMargin = 30 * time.Second
+
 func (p *GitHubAppAuthProvider) GetAuth(ctx context.Context) (transport.AuthMethod, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	next30Seconds := time.Now().Add(30 * time.Second)
-	if p.token == nil || p.token.GetExpiresAt().Before(next30Seconds) {
+	refreshCutoff := time.Now().Add(tokenRefreshMargin)
+	if p.token == nil || p.token.GetExpiresAt().Before(refreshCutoff) {
 		token, _, err := p.client.Apps.CreateInstallationToken(ctx, p.appInstallationID, nil)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create installation token: %w", err)
