@@ -31,50 +31,56 @@ func (c *Impl) CloneCommit(_ context.Context, _ string, _ string) (*git.Reposito
 }
 
 func (c *Impl) copyToMemory(origin billy.Filesystem) (billy.Filesystem, error) {
-	var copyRecursively func(origin, memory billy.Filesystem, currentPath string) error
-	copyRecursively = func(origin, memory billy.Filesystem, currentPath string) error {
-		files, err := origin.ReadDir(currentPath)
-		if err != nil {
-			return err
-		}
-
-		for _, file := range files {
-			fileName := filepath.Join(currentPath, file.Name())
-			if file.IsDir() {
-				if innerErr := memory.MkdirAll(fileName, os.ModePerm); innerErr != nil {
-					return innerErr
-				}
-				if innerErr := copyRecursively(origin, memory, fileName); innerErr != nil {
-					return innerErr
-				}
-			} else {
-				src, innerErr := origin.Open(fileName)
-				if innerErr != nil {
-					return innerErr
-				}
-
-				dst, innerErr := memory.Create(fileName)
-				if innerErr != nil {
-					return innerErr
-				}
-
-				if _, innerErr = io.Copy(dst, src); innerErr != nil {
-					return innerErr
-				}
-				if innerErr = dst.Close(); innerErr != nil {
-					return innerErr
-				}
-				if innerErr = src.Close(); innerErr != nil {
-					return innerErr
-				}
-			}
-		}
-		return nil
-	}
-
 	newFs := memfs.New()
 	if err := copyRecursively(origin, newFs, ""); err != nil {
 		return nil, err
 	}
 	return newFs, nil
+}
+
+// copyRecursively mirrors the directory tree of origin into memory, creating
+// subdirectories with os.ModePerm and copying every file along the way.
+func copyRecursively(origin, memory billy.Filesystem, currentPath string) error {
+	files, err := origin.ReadDir(currentPath)
+	if err != nil {
+		return err
+	}
+
+	for _, file := range files {
+		fileName := filepath.Join(currentPath, file.Name())
+		if file.IsDir() {
+			if err := memory.MkdirAll(fileName, os.ModePerm); err != nil {
+				return err
+			}
+			if err := copyRecursively(origin, memory, fileName); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := copyMemoryFile(origin, memory, fileName); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyMemoryFile copies a single file from the origin filesystem into memory.
+func copyMemoryFile(origin, memory billy.Filesystem, fileName string) error {
+	src, err := origin.Open(fileName)
+	if err != nil {
+		return err
+	}
+
+	dst, err := memory.Create(fileName)
+	if err != nil {
+		return err
+	}
+
+	if _, err = io.Copy(dst, src); err != nil {
+		return err
+	}
+	if err = dst.Close(); err != nil {
+		return err
+	}
+	return src.Close()
 }
