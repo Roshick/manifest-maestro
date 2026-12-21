@@ -141,8 +141,7 @@ func (p *ChartProvider) buildChart(
 			return nil, innerErr
 		}
 
-		if strings.HasPrefix(dependency.Repository, "file://") {
-			localPath := strings.TrimPrefix(dependency.Repository, "file://")
+		if localPath, isFile := strings.CutPrefix(dependency.Repository, "file://"); isFile {
 			path := fileSystem.Join(targetPath, localPath)
 			dependencyChart, innerErr := p.loadChart(ctx, fileSystem, path)
 			if innerErr != nil {
