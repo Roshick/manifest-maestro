@@ -8,7 +8,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 // NewProfilerController creates the controller for the profiler, which is only accessible with valid
@@ -26,7 +25,7 @@ type ProfilerController struct {
 func (c *ProfilerController) WireUp(_ context.Context, r chi.Router) {
 	requireAuth := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
 		AuthorizationFns: c.authFns,
-		ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: utils.Ptr("Unauthorized")},
+		ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: new("Unauthorized")},
 	})
 
 	r.Group(func(r chi.Router) {

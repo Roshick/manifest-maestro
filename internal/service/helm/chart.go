@@ -45,7 +45,7 @@ func (c *Chart) ProcessDependencies(values map[string]any) error {
 func constructMetadata(helmChart *chart.Chart, dependency *chart.Dependency) openapi.HelmChartMetadata {
 	metadata := newMetadata(helmChart)
 	if dependency != nil && dependency.Alias != "" {
-		metadata.Alias = utils.Ptr(dependency.Alias)
+		metadata.Alias = new(dependency.Alias)
 	}
 
 	used := make([]bool, len(helmChart.Metadata.Dependencies))
@@ -90,7 +90,7 @@ func newMetadata(helmChart *chart.Chart) openapi.HelmChartMetadata {
 	return openapi.HelmChartMetadata{
 		Name:         helmChart.Metadata.Name,
 		Version:      helmChart.Metadata.Version,
-		AppVersion:   utils.Ptr(helmChart.Metadata.AppVersion),
+		AppVersion:   new(helmChart.Metadata.AppVersion),
 		Dependencies: make([]openapi.HelmChartMetadata, 0, len(helmChart.Dependencies())),
 	}
 }

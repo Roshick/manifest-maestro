@@ -138,7 +138,7 @@ func (r *ChartRenderer) render(
 			continue
 		}
 		parsedManifests = append(parsedManifests, openapi.Manifest{
-			Source:  utils.Ptr(manifest.Name),
+			Source:  new(manifest.Name),
 			Content: parsedContent,
 		})
 	}
@@ -152,7 +152,7 @@ func (r *ChartRenderer) render(
 				continue
 			}
 			parsedManifests = append(parsedManifests, openapi.Manifest{
-				Source:  utils.Ptr(hook.Name),
+				Source:  new(hook.Name),
 				Content: parsedContent,
 			})
 		}

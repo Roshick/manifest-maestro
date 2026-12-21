@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 const helmStampedeRequestCount = 20
@@ -167,12 +166,12 @@ func TestHelmChartCacheCoalescesConcurrentMisses(t *testing.T) {
 		{
 			name:          "OCI",
 			repositoryURL: "oci://example.com/charts",
-			chartVersion:  utils.Ptr("1.0.0"),
+			chartVersion:  new("1.0.0"),
 		},
 		{
 			name:          "HTTP",
 			repositoryURL: "https://example.com/charts",
-			chartVersion:  utils.Ptr("1.0.0"),
+			chartVersion:  new("1.0.0"),
 			indexData: []byte(`apiVersion: v1
 entries:
   mychart:

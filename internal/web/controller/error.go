@@ -15,7 +15,6 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 type APIError struct {
@@ -98,9 +97,9 @@ func renderError(
 	reflectDetail bool,
 	err error,
 ) error {
-	apiError := &APIError{StatusCode: statusCode, Title: utils.Ptr(title)}
+	apiError := &APIError{StatusCode: statusCode, Title: new(title)}
 	if reflectDetail {
-		apiError.Detail = utils.Ptr(err.Error())
+		apiError.Detail = new(err.Error())
 	}
 	return render.Render(w, r, apiError)
 }

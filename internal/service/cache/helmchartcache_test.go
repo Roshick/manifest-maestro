@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/pkg/targz"
 	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
@@ -28,7 +27,7 @@ func TestHelmChartCache_RetrieveChart_InvalidScheme(t *testing.T) {
 	_, err := chartCache.RetrieveChart(context.Background(), openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "ftp://example.com/charts",
 		ChartName:     "mychart",
-		ChartVersion:  utils.Ptr("1.0.0"),
+		ChartVersion:  new("1.0.0"),
 	})
 	require.Error(t, err)
 	require.ErrorAs(t, err, new(*InvalidHelmRepositoryURLError))
@@ -50,7 +49,7 @@ func TestHelmChartCache_RetrieveChart_OCI_CacheMiss(t *testing.T) {
 	chartBytes, err := chartCache.RetrieveChart(ctx, openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "oci://example.com/charts",
 		ChartName:     "mychart",
-		ChartVersion:  utils.Ptr("1.0.0"),
+		ChartVersion:  new("1.0.0"),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []byte("chart-data"), chartBytes)
@@ -73,7 +72,7 @@ func TestHelmChartCache_RetrieveChart_OCI_CacheHit(t *testing.T) {
 	ref := openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "oci://example.com/charts",
 		ChartName:     "mychart",
-		ChartVersion:  utils.Ptr("1.0.0"),
+		ChartVersion:  new("1.0.0"),
 	}
 
 	// First call: cache miss
@@ -109,7 +108,7 @@ func TestHelmChartCache_RetrieveChartToFileSystem(t *testing.T) {
 	err := chartCache.RetrieveChartToFileSystem(ctx, openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "oci://example.com/charts",
 		ChartName:     "mychart",
-		ChartVersion:  utils.Ptr("1.0.0"),
+		ChartVersion:  new("1.0.0"),
 	}, destFS)
 	require.NoError(t, err)
 
@@ -144,7 +143,7 @@ entries:
 	chartBytes, err := chartCache.RetrieveChart(ctx, openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "https://example.com/charts",
 		ChartName:     "mychart",
-		ChartVersion:  utils.Ptr("1.0.0"),
+		ChartVersion:  new("1.0.0"),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []byte("http-chart-data"), chartBytes)

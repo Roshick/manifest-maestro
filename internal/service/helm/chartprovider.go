@@ -185,7 +185,7 @@ func (p *ChartProvider) buildChart(
 				chartBytes, innerErr := p.helmChartCache.RetrieveChart(gCtx, openapi.HelmChartRepositoryChartReference{
 					RepositoryURL: dep.dependency.Repository,
 					ChartName:     dep.dependency.Name,
-					ChartVersion:  utils.Ptr(dep.dependency.Version),
+					ChartVersion:  new(dep.dependency.Version),
 				})
 				if innerErr != nil {
 					return innerErr

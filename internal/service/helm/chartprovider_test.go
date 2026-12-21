@@ -15,7 +15,6 @@ import (
 
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/pkg/targz"
 	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
@@ -124,7 +123,7 @@ func TestChartProvider_GetHelmChart_HelmRepoReference_NoDependencies(t *testing.
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "mychart",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	})
 	require.NoError(t, err)
@@ -164,7 +163,7 @@ func TestChartProvider_GetHelmChart_WithDependencies(t *testing.T) {
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "main-chart",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	})
 	require.NoError(t, err)
@@ -213,7 +212,7 @@ func TestChartProvider_GetHelmChart_MultipleDependencies(t *testing.T) {
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "main",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	})
 	require.NoError(t, err)
@@ -267,7 +266,7 @@ func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *test
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "main-chart",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	})
 
@@ -303,7 +302,7 @@ func TestChartProvider_GetHelmChart_RepeatedCalls_DoNotShareParsedState(t *testi
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "main-chart",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	}
 

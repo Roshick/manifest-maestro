@@ -15,7 +15,6 @@ import (
 	"github.com/Roshick/go-autumn-web/resiliency"
 	"github.com/Roshick/go-autumn-web/tracing"
 
-	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/internal/web/controller"
 
 	aulogging "github.com/StephanHCB/go-autumn-logging"
@@ -116,7 +115,7 @@ func (s *Server) setupRootMiddlewares(_ context.Context) {
 	s.Router.Use(resiliency.NewPanicRecoveryMiddleware(&resiliency.PanicRecoveryMiddlewareOptions{
 		ErrorResponse: &controller.APIError{
 			StatusCode: http.StatusInternalServerError,
-			Title:      utils.Ptr("Internal server error"),
+			Title:      new("Internal server error"),
 		},
 	}))
 }

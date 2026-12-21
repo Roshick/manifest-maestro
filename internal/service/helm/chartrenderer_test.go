@@ -11,7 +11,6 @@ import (
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 func newRenderTestChart() *Chart {
@@ -39,8 +38,8 @@ func TestChartRenderer_Render_SimpleChart(t *testing.T) {
 		context.Background(),
 		newRenderTestChart(),
 		&openapi.HelmRenderParameters{
-			ReleaseName: utils.Ptr("rel"),
-			Namespace:   utils.Ptr("ns"),
+			ReleaseName: new("rel"),
+			Namespace:   new("ns"),
 		},
 	)
 
