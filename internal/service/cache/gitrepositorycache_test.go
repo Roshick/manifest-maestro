@@ -1,3 +1,4 @@
+//nolint:testpackage // references the unexported referenceCacheTTL production constant
 package cache
 
 import (

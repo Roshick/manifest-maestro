@@ -1,4 +1,4 @@
-package helm
+package helm_test
 
 import (
 	"errors"
@@ -6,11 +6,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/internal/service/helm"
 )
 
 func TestChartBuildError_Unwrap(t *testing.T) {
 	cause := errors.New("underlying build failure")
-	err := NewChartBuildError(cause)
+	err := helm.NewChartBuildError(cause)
 
 	require.ErrorContains(t, err, "failed to build Helm chart")
 	assert.Contains(t, err.Error(), cause.Error())
@@ -20,7 +22,7 @@ func TestChartBuildError_Unwrap(t *testing.T) {
 
 func TestChartRenderError_Unwrap(t *testing.T) {
 	cause := errors.New("underlying render failure")
-	err := NewChartRenderError(cause)
+	err := helm.NewChartRenderError(cause)
 
 	require.ErrorContains(t, err, "failed to render Helm chart")
 	assert.Contains(t, err.Error(), cause.Error())
@@ -29,6 +31,6 @@ func TestChartRenderError_Unwrap(t *testing.T) {
 }
 
 func TestChartReferenceInvalidError(t *testing.T) {
-	err := NewChartReferenceInvalidError()
+	err := helm.NewChartReferenceInvalidError()
 	assert.NotEmpty(t, err.Error())
 }

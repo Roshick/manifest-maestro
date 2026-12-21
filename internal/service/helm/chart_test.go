@@ -1,3 +1,4 @@
+//nolint:testpackage // builds the production Chart via its unexported fields
 package helm
 
 import (

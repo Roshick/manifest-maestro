@@ -1,3 +1,4 @@
+//nolint:testpackage // calls the unexported parseIndex method
 package cache
 
 import (

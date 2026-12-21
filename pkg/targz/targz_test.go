@@ -1,3 +1,4 @@
+//nolint:testpackage // reassigns the package-level limit variables under test (maxMemberCount, maxMemberSize, maxTotalSize)
 package targz
 
 import (

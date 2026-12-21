@@ -1,3 +1,4 @@
+//nolint:testpackage // builds the production Chart via unexported fields and tests the unexported copyMergedValues function
 package helm
 
 import (

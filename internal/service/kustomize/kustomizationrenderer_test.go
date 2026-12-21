@@ -1,3 +1,4 @@
+//nolint:testpackage // builds the production Kustomization via its unexported fileSystem/targetPath fields
 package kustomize
 
 import (

@@ -1,3 +1,4 @@
+//nolint:testpackage // exercises the unexported newRedirectSafeHTTPGetter constructor, maxResponseSize field and defaultMaxResponseSize global
 package config
 
 import (

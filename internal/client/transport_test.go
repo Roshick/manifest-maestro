@@ -1,3 +1,4 @@
+//nolint:testpackage // writes the unexported installationTransport.BaseURL field to redirect the token fetch at the test server
 package client
 
 import (

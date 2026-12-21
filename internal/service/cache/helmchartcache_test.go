@@ -1,3 +1,4 @@
+//nolint:testpackage // asserts against the unexported InvalidHelmRepositoryURLError error type
 package cache
 
 import (

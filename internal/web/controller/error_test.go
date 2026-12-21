@@ -1,3 +1,4 @@
+//nolint:testpackage // calls the unexported handleErrorWrapped function
 package controller
 
 import (

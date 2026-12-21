@@ -1,4 +1,4 @@
-package config
+package config_test
 
 import (
 	"crypto/rand"
@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/internal/config"
 )
 
 func encodePrivateKeyPEM(key *rsa.PrivateKey) string {
@@ -23,7 +25,7 @@ func TestObtainValuesFromEnv_RequiresGitHubAppConfig(t *testing.T) {
 	t.Setenv("AUTH_BASIC_PASSWORD", "secret")
 
 	t.Run("missing GitHub config", func(t *testing.T) {
-		cfg := NewApplicationConfig()
+		cfg := config.NewApplicationConfig()
 		err := cfg.ObtainValuesFromEnv()
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "GITHUB_APP_ID")
@@ -36,7 +38,7 @@ func TestObtainValuesFromEnv_RequiresGitHubAppConfig(t *testing.T) {
 		t.Setenv("GITHUB_APP_INSTALLATION_ID", "456")
 		t.Setenv("GITHUB_APP_PRIVATE_KEY", encodePrivateKeyPEM(key))
 
-		cfg := NewApplicationConfig()
+		cfg := config.NewApplicationConfig()
 		require.NoError(t, cfg.ObtainValuesFromEnv())
 	})
 }

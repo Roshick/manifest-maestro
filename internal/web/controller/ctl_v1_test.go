@@ -1,3 +1,4 @@
+//nolint:testpackage // references the unexported maxRequestBodySize constant
 package controller
 
 import (

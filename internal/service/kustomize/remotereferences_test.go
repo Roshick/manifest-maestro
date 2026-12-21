@@ -1,3 +1,4 @@
+//nolint:testpackage // depends on the package-private newTestKustomization helper which needs unexported Kustomization fields
 package kustomize
 
 import (

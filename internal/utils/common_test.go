@@ -1,31 +1,33 @@
-package utils
+package utils_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 func TestDefaultIfNil(t *testing.T) {
-	assert.Equal(t, "default", DefaultIfNil(nil, "default"))
-	assert.Equal(t, "value", DefaultIfNil(new("value"), "default"))
+	assert.Equal(t, "default", utils.DefaultIfNil(nil, "default"))
+	assert.Equal(t, "value", utils.DefaultIfNil(new("value"), "default"))
 	// zero value is kept, only nil falls back to the default
-	assert.Empty(t, DefaultIfNil(new(""), "default"))
-	assert.Equal(t, 0, DefaultIfNil(new(0), 42))
+	assert.Empty(t, utils.DefaultIfNil(new(""), "default"))
+	assert.Equal(t, 0, utils.DefaultIfNil(new(0), 42))
 }
 
 func TestDefaultIfEmpty(t *testing.T) {
-	assert.Equal(t, "default", DefaultIfEmpty(nil, "default"))
-	assert.Equal(t, "default", DefaultIfEmpty(new(""), "default"))
-	assert.Equal(t, "value", DefaultIfEmpty(new("value"), "default"))
-	assert.Equal(t, 42, DefaultIfEmpty(new(0), 42))
-	assert.Equal(t, 7, DefaultIfEmpty(new(7), 42))
+	assert.Equal(t, "default", utils.DefaultIfEmpty(nil, "default"))
+	assert.Equal(t, "default", utils.DefaultIfEmpty(new(""), "default"))
+	assert.Equal(t, "value", utils.DefaultIfEmpty(new("value"), "default"))
+	assert.Equal(t, 42, utils.DefaultIfEmpty(new(0), 42))
+	assert.Equal(t, 7, utils.DefaultIfEmpty(new(7), 42))
 }
 
 func TestIsEmpty(t *testing.T) {
-	assert.True(t, IsEmpty[string](nil))
-	assert.True(t, IsEmpty(new("")))
-	assert.False(t, IsEmpty(new("value")))
-	assert.True(t, IsEmpty(new(0)))
-	assert.False(t, IsEmpty(new(1)))
+	assert.True(t, utils.IsEmpty[string](nil))
+	assert.True(t, utils.IsEmpty(new("")))
+	assert.False(t, utils.IsEmpty(new("value")))
+	assert.True(t, utils.IsEmpty(new(0)))
+	assert.False(t, utils.IsEmpty(new(1)))
 }
