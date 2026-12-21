@@ -20,58 +20,86 @@ var urlSchemeRegex = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://`)
 // it includes references remote files or repositories. Kustomize fetches such references with an
 // unrestricted HTTP client (or git), which would allow requests to arbitrary, e.g. internal, hosts.
 func rejectRemoteReferences(fileSystem *filesystem.FileSystem, rootPath string) error {
-	visited := make(map[string]bool)
-	var check func(dir string) error
-	check = func(dir string) error {
-		if visited[dir] {
-			return nil
-		}
-		visited[dir] = true
+	checker := remoteReferenceChecker{
+		fileSystem: fileSystem,
+		visited:    make(map[string]bool),
+	}
+	return checker.check(rootPath)
+}
 
-		kustomization, filePath, err := readKustomization(fileSystem, dir)
-		if err != nil || kustomization == nil {
-			// unreadable kustomizations are reported by kustomize itself
-			return nil //nolint:nilerr // see above
-		}
-		for _, path := range referencedPaths(kustomization) {
-			if isRemoteReference(path) {
-				return fmt.Errorf(
-					"kustomization '%s' references remote location '%s', only local files are supported",
-					filePath,
-					path,
-				)
-			}
-		}
-		for _, path := range localKustomizationPaths(kustomization) {
-			subDir := fileSystem.Join(dir, path)
-			if fileSystem.IsDir(subDir) {
-				if err = check(subDir); err != nil {
-					return err
-				}
-				continue
-			}
-			if !strings.ContainsAny(path, "*?[") {
-				// plain file reference, no kustomization to descend into
-				continue
-			}
-			// the reference is a glob pattern; kustomize resolves it to matching files
-			// and directories, so expand it and check every matched directory
-			matches, globErr := globMatches(fileSystem, dir, path)
-			if globErr != nil {
-				return fmt.Errorf("failed to expand kustomization reference '%s' in '%s': %w", path, filePath, globErr)
-			}
-			for _, match := range matches {
-				if !fileSystem.IsDir(match) {
-					continue
-				}
-				if err = check(match); err != nil {
-					return err
-				}
-			}
-		}
+// remoteReferenceChecker walks a tree of kustomizations while remembering the
+// directories it has already checked.
+type remoteReferenceChecker struct {
+	fileSystem *filesystem.FileSystem
+	visited    map[string]bool
+}
+
+func (checker remoteReferenceChecker) check(dir string) error {
+	if checker.visited[dir] {
 		return nil
 	}
-	return check(rootPath)
+	checker.visited[dir] = true
+
+	kustomization, filePath, err := readKustomization(checker.fileSystem, dir)
+	if err != nil || kustomization == nil {
+		// unreadable kustomizations are reported by kustomize itself
+		return nil //nolint:nilerr // see above
+	}
+	if err = checkRemoteReferences(kustomization, filePath); err != nil {
+		return err
+	}
+	return checker.descendLocalReferences(dir, kustomization, filePath)
+}
+
+// checkRemoteReferences reports the first reference kustomize would fetch remotely.
+func checkRemoteReferences(k *types.Kustomization, filePath string) error {
+	for _, path := range referencedPaths(k) {
+		if isRemoteReference(path) {
+			return fmt.Errorf(
+				"kustomization '%s' references remote location '%s', only local files are supported",
+				filePath,
+				path,
+			)
+		}
+	}
+	return nil
+}
+
+// descendLocalReferences checks every local kustomization the given one refers to,
+// expanding glob patterns and descending into matched directories.
+func (checker remoteReferenceChecker) descendLocalReferences(
+	dir string,
+	k *types.Kustomization,
+	filePath string,
+) error {
+	for _, path := range localKustomizationPaths(k) {
+		subDir := checker.fileSystem.Join(dir, path)
+		if checker.fileSystem.IsDir(subDir) {
+			if err := checker.check(subDir); err != nil {
+				return err
+			}
+			continue
+		}
+		if !strings.ContainsAny(path, "*?[") {
+			// plain file reference, no kustomization to descend into
+			continue
+		}
+		// the reference is a glob pattern; kustomize resolves it to matching files
+		// and directories, so expand it and check every matched directory
+		matches, err := globMatches(checker.fileSystem, dir, path)
+		if err != nil {
+			return fmt.Errorf("failed to expand kustomization reference '%s' in '%s': %w", path, filePath, err)
+		}
+		for _, match := range matches {
+			if !checker.fileSystem.IsDir(match) {
+				continue
+			}
+			if err = checker.check(match); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // globMatches expands a glob pattern relative to baseDir and returns the matching paths.
@@ -85,31 +113,40 @@ func globMatches(fileSystem *filesystem.FileSystem, baseDir, pattern string) ([]
 		if segment == "" || segment == "." {
 			continue
 		}
-		var next []string
-		for _, match := range matches {
-			entries, err := fileSystem.ReadDir(match)
-			if err != nil {
-				if errors.Is(err, os.ErrNotExist) {
-					continue
-				}
-				return nil, err
-			}
-			for _, entry := range entries {
-				matched, matchErr := filepath.Match(segment, entry)
-				if matchErr != nil {
-					return nil, matchErr
-				}
-				if matched {
-					next = append(next, fileSystem.Join(match, entry))
-				}
-			}
+		var err error
+		matches, err = matchSegment(fileSystem, matches, segment)
+		if err != nil {
+			return nil, err
 		}
-		matches = next
 		if len(matches) == 0 {
 			break
 		}
 	}
 	return matches, nil
+}
+
+// matchSegment expands a single glob segment against the entries of every directory in dirs.
+func matchSegment(fileSystem *filesystem.FileSystem, dirs []string, segment string) ([]string, error) {
+	var next []string
+	for _, dir := range dirs {
+		entries, err := fileSystem.ReadDir(dir)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return nil, err
+		}
+		for _, entry := range entries {
+			matched, matchErr := filepath.Match(segment, entry)
+			if matchErr != nil {
+				return nil, matchErr
+			}
+			if matched {
+				next = append(next, fileSystem.Join(dir, entry))
+			}
+		}
+	}
+	return next, nil
 }
 
 func readKustomization(fileSystem *filesystem.FileSystem, dir string) (*types.Kustomization, string, error) {
