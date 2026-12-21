@@ -10,7 +10,7 @@ func TestDefaultIfNil(t *testing.T) {
 	assert.Equal(t, "default", DefaultIfNil(nil, "default"))
 	assert.Equal(t, "value", DefaultIfNil(new("value"), "default"))
 	// zero value is kept, only nil falls back to the default
-	assert.Equal(t, "", DefaultIfNil(new(""), "default"))
+	assert.Empty(t, DefaultIfNil(new(""), "default"))
 	assert.Equal(t, 0, DefaultIfNil(new(0), 42))
 }
 
