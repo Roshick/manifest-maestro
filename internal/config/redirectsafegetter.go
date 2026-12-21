@@ -21,7 +21,7 @@ const maxRedirectCount = 5
 // Helm's getter.DefaultMaxHTTPResponseSize is 1 GiB, which is far above what a
 // chart tarball or index ever needs and would let a hostile or misconfigured
 // repository buffer gigabytes in memory.
-var defaultMaxResponseSize int64 = 64 << 20 // 64 MiB
+const defaultMaxResponseSize int64 = 64 << 20 // 64 MiB
 
 // redirectSafeHTTPGetter implements getter.Getter for the HTTP(S) schemes without
 // following cross-host redirects. Helm's HTTP getter uses a plain [http.Client] with
