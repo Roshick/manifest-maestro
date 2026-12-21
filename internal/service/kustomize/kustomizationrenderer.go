@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
 	"sigs.k8s.io/kustomize/api/krusty"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
 )
 
 // KustomizationRenderer renders Kustomize manifests.
@@ -51,33 +52,20 @@ func (k *KustomizationRenderer) render(
 	}
 
 	for _, injection := range actualParameters.ManifestInjections {
-		if injection.FileName == "" {
-			return nil, errors.New("filename cannot be empty")
-		}
-		if injection.FileName == "." || injection.FileName == ".." {
-			return nil, fmt.Errorf("filename cannot be '%s'", injection.FileName)
-		}
-		if strings.Contains(injection.FileName, kustomization.fileSystem.Separator) {
-			return nil, fmt.Errorf("filename cannot contain %s", kustomization.fileSystem.Separator)
+		if err := validateInjectionFileName(injection.FileName, kustomization.fileSystem.Separator); err != nil {
+			return nil, err
 		}
 
-		// JSON is valid YAML and much cheaper to produce than YAML
-		var fileContent []byte
-		for i, manifest := range injection.Manifests {
-			if i > 0 {
-				fileContent = append(fileContent, "\n---\n"...)
-			}
-			jsonBytes, innerErr := json.Marshal(manifest.Content)
-			if innerErr != nil {
-				return nil, innerErr
-			}
-			fileContent = append(fileContent, jsonBytes...)
+		fileContent, err := buildInjectionFileContent(injection.Manifests)
+		if err != nil {
+			return nil, err
 		}
 
-		if err := kustomization.fileSystem.WriteFile(
+		err = kustomization.fileSystem.WriteFile(
 			kustomization.fileSystem.Join(kustomization.targetPath, injection.FileName),
 			fileContent,
-		); err != nil {
+		)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -98,12 +86,54 @@ func (k *KustomizationRenderer) render(
 		if innerErr != nil {
 			return nil, innerErr
 		}
-		if len(parsedContent) == 0 {
-			continue
-		}
-		parsedManifests = append(parsedManifests, openapi.Manifest{
-			Content: parsedContent,
-		})
+		parsedManifests = appendParsedKustomizeManifest(parsedManifests, parsedContent)
 	}
 	return parsedManifests, nil
+}
+
+// validateInjectionFileName checks that an injected manifest's file name is
+// a non-empty single path component that cannot escape the target path.
+func validateInjectionFileName(fileName string, separator string) error {
+	if fileName == "" {
+		return errors.New("filename cannot be empty")
+	}
+	if fileName == "." || fileName == ".." {
+		return fmt.Errorf("filename cannot be '%s'", fileName)
+	}
+	if strings.Contains(fileName, separator) {
+		return fmt.Errorf("filename cannot contain %s", separator)
+	}
+	return nil
+}
+
+// buildInjectionFileContent serializes injected manifests into the content of
+// a single file. JSON is valid YAML and much cheaper to produce than YAML.
+func buildInjectionFileContent(manifests []openapi.Manifest) ([]byte, error) {
+	var fileContent []byte
+	for i, manifest := range manifests {
+		if i > 0 {
+			fileContent = append(fileContent, "\n---\n"...)
+		}
+		jsonBytes, err := json.Marshal(manifest.Content)
+		if err != nil {
+			return nil, err
+		}
+		fileContent = append(fileContent, jsonBytes...)
+	}
+	return fileContent, nil
+}
+
+// appendParsedKustomizeManifest appends a parsed kustomize resource to
+// parsedManifests, skipping empty resources.
+func appendParsedKustomizeManifest(
+	parsedManifests []openapi.Manifest,
+	parsedContent map[string]any,
+) []openapi.Manifest {
+	if len(parsedContent) == 0 {
+		return parsedManifests
+	}
+
+	return append(parsedManifests, openapi.Manifest{
+		Content: parsedContent,
+	})
 }

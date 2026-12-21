@@ -10,13 +10,14 @@ import (
 	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/Roshick/go-autumn-web/logging"
 	"github.com/Roshick/go-autumn-web/validation"
-	"github.com/Roshick/manifest-maestro/internal/service/helm"
-	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/go-chi/render"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/internal/service/helm"
+	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
+
 	"github.com/go-chi/chi/v5"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
 )
 
 // maxRequestBodySize limits request bodies, which mainly consist of values and manifest injections.
@@ -58,18 +59,14 @@ func NewV1Controller(
 
 func (c *V1Controller) WireUp(_ context.Context, r chi.Router) {
 	malformedBodyOptions := &validation.ContextRequestBodyMiddlewareOptions{
-		ErrorResponse: &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title: utils.Ptr("Malformed body"),
-		}},
+		ErrorResponse: &APIError{StatusCode: http.StatusBadRequest, Title: new("Malformed body")},
 	}
 
 	r.Group(func(r chi.Router) {
 		r.Use(logging.NewRequestLoggerMiddleware(nil))
 		r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
 			AuthorizationFns: c.authFns,
-			ErrorResponse: &APIError{StatusCode: http.StatusUnauthorized, Error: openapi.Error{
-				Title: utils.Ptr("Unauthorized"),
-			}},
+			ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: new("Unauthorized")},
 		}))
 		r.Use(limitRequestBodySize)
 		r.Route("/rest/api/v1", func(r chi.Router) {
@@ -156,12 +153,12 @@ func limitRequestBodySize(next http.Handler) http.Handler {
 		// is decoded.
 		buf, readErr := io.ReadAll(io.LimitReader(r.Body, maxRequestBodySize+1))
 		if readErr == nil && len(buf) > maxRequestBodySize {
-			render.Render(w, r, &APIError{
+			if renderErr := render.Render(w, r, &APIError{
 				StatusCode: http.StatusRequestEntityTooLarge,
-				Error: openapi.Error{
-					Title: utils.Ptr("Payload Too Large"),
-				},
-			})
+				Title:      new("Payload Too Large"),
+			}); renderErr != nil {
+				panic(renderErr)
+			}
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(buf))

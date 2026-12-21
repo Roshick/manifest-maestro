@@ -17,7 +17,3 @@ func DefaultIfEmpty[V comparable](value *V, defaultValue V) V {
 func IsEmpty[V comparable](value *V) bool {
 	return value == nil || *value == *new(V)
 }
-
-func Ptr[V any](value V) *V {
-	return &value
-}

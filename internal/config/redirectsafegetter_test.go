@@ -1,3 +1,4 @@
+//nolint:testpackage // exercises the unexported newRedirectSafeHTTPGetter constructor, maxResponseSize field and defaultMaxResponseSize global
 package config
 
 import (
@@ -8,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/getter"
 )
@@ -16,9 +18,9 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 	t.Run("fetches content directly and sends configured credentials", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			username, password, ok := r.BasicAuth()
-			require.True(t, ok)
-			require.Equal(t, "user", username)
-			require.Equal(t, "secret", password)
+			assert.True(t, ok)
+			assert.Equal(t, "user", username)
+			assert.Equal(t, "secret", password)
 			_, _ = fmt.Fprint(w, "chart-bytes")
 		}))
 		t.Cleanup(srv.Close)
@@ -106,6 +108,6 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 		// The default limit is much smaller than helm's 1 GiB getter default
 		// (decompression-bomb protection).
 		require.Equal(t, defaultMaxResponseSize, newRedirectSafeHTTPGetter("", "").maxResponseSize)
-		require.Less(t, defaultMaxResponseSize, getter.DefaultMaxHTTPResponseSize)
+		require.Less(t, defaultMaxResponseSize, int64(getter.DefaultMaxHTTPResponseSize))
 	})
 }

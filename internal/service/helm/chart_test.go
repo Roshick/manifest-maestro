@@ -1,13 +1,15 @@
+//nolint:testpackage // builds the production Chart via its unexported fields
 package helm
 
 import (
 	"testing"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 )
 
 func newTestChart(name, version string, dependencies []*chart.Dependency, subCharts ...*chart.Chart) *chart.Chart {

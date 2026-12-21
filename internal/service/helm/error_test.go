@@ -1,33 +1,36 @@
-package helm
+package helm_test
 
 import (
 	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/internal/service/helm"
 )
 
 func TestChartBuildError_Unwrap(t *testing.T) {
 	cause := errors.New("underlying build failure")
-	err := NewChartBuildError(cause)
+	err := helm.NewChartBuildError(cause)
 
-	assert.Contains(t, err.Error(), "failed to build Helm chart")
+	require.ErrorContains(t, err, "failed to build Helm chart")
 	assert.Contains(t, err.Error(), cause.Error())
-	assert.ErrorIs(t, err, cause)
+	require.ErrorIs(t, err, cause)
 	assert.Equal(t, cause, errors.Unwrap(err))
 }
 
 func TestChartRenderError_Unwrap(t *testing.T) {
 	cause := errors.New("underlying render failure")
-	err := NewChartRenderError(cause)
+	err := helm.NewChartRenderError(cause)
 
-	assert.Contains(t, err.Error(), "failed to render Helm chart")
+	require.ErrorContains(t, err, "failed to render Helm chart")
 	assert.Contains(t, err.Error(), cause.Error())
-	assert.ErrorIs(t, err, cause)
+	require.ErrorIs(t, err, cause)
 	assert.Equal(t, cause, errors.Unwrap(err))
 }
 
 func TestChartReferenceInvalidError(t *testing.T) {
-	err := NewChartReferenceInvalidError()
+	err := helm.NewChartReferenceInvalidError()
 	assert.NotEmpty(t, err.Error())
 }

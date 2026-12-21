@@ -1,9 +1,11 @@
-package utils
+package utils_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 func TestSplitUniqueNonEmpty(t *testing.T) {
@@ -65,7 +67,7 @@ func TestSplitUniqueNonEmpty(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, SplitUniqueNonEmpty(tt.raw, tt.separator))
+			assert.Equal(t, tt.expected, utils.SplitUniqueNonEmpty(tt.raw, tt.separator))
 		})
 	}
 }

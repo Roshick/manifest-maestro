@@ -6,8 +6,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/Roshick/manifest-maestro/internal/wiring"
 	"github.com/joho/godotenv"
+
+	"github.com/Roshick/manifest-maestro/internal/wiring"
 )
 
 func main() {

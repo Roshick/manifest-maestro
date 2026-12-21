@@ -1,9 +1,11 @@
-package utils
+package utils_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 func TestNormalizeGitHubRepositoryURL_Valid(t *testing.T) {
@@ -19,7 +21,7 @@ func TestNormalizeGitHubRepositoryURL_Valid(t *testing.T) {
 		"ssh://git@github.com/org/repo_name.git": "https://github.com/org/repo_name.git",
 	}
 	for in, expected := range cases {
-		actual, err := NormalizeGitHubRepositoryURL(in)
+		actual, err := utils.NormalizeGitHubRepositoryURL(in)
 		require.NoError(t, err, in)
 		require.Equal(t, expected, actual, in)
 	}
@@ -52,13 +54,13 @@ func TestNormalizeGitHubRepositoryURL_Invalid(t *testing.T) {
 		"github.com/org/repo",
 	}
 	for _, in := range cases {
-		_, err := NormalizeGitHubRepositoryURL(in)
+		_, err := utils.NormalizeGitHubRepositoryURL(in)
 		require.Error(t, err, in)
 	}
 }
 
 func TestNormalizeGitHubRepositoryURL_ErrorDoesNotContainURL(t *testing.T) {
-	_, err := NormalizeGitHubRepositoryURL("https://user:s3cr3t@github.com/org/repo.git")
+	_, err := utils.NormalizeGitHubRepositoryURL("https://user:s3cr3t@github.com/org/repo.git")
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "s3cr3t")
 }

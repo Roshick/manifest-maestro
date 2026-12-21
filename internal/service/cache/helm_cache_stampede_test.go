@@ -1,4 +1,4 @@
-package cache
+package cache_test
 
 import (
 	"context"
@@ -10,9 +10,11 @@ import (
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
-	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/stretchr/testify/require"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
+
+	"github.com/Roshick/manifest-maestro/internal/service/cache"
 )
 
 const helmStampedeRequestCount = 20
@@ -67,6 +69,7 @@ func (r *blockingHelmRemote) wait(ctx context.Context) error {
 
 type getOrSetProbe[T any] struct {
 	aucache.Cache[T]
+
 	calls chan struct{}
 }
 
@@ -87,7 +90,12 @@ func (c *getOrSetProbe[T]) GetOrSet(
 	return c.Cache.GetOrSet(ctx, key, loader, retention)
 }
 
-func assertConcurrentHelmLoadsCoalesce(t *testing.T, remote *blockingHelmRemote, cacheCalls <-chan struct{}, retrieve func(context.Context) error) {
+func assertConcurrentHelmLoadsCoalesce(
+	t *testing.T,
+	remote *blockingHelmRemote,
+	cacheCalls <-chan struct{},
+	retrieve func(context.Context) error,
+) {
 	t.Helper()
 
 	ctx := context.Background()
@@ -135,13 +143,36 @@ func assertConcurrentHelmLoadsCoalesce(t *testing.T, remote *blockingHelmRemote,
 	}
 }
 
+func validIndexYAML() []byte {
+	return []byte(`apiVersion: v1
+entries:
+  mychart:
+    - name: mychart
+      version: 0.1.0
+      apiVersion: v2
+      urls:
+        - https://example.com/charts/mychart-0.1.0.tgz
+    - name: mychart
+      version: 0.2.0
+      apiVersion: v2
+      urls:
+        - https://example.com/charts/mychart-0.2.0.tgz
+  otherchart:
+    - name: otherchart
+      version: 1.0.0
+      apiVersion: v2
+      urls:
+        - https://example.com/charts/otherchart-1.0.0.tgz
+`)
+}
+
 func TestHelmIndexCacheCoalescesConcurrentMisses(t *testing.T) {
 	remote := newBlockingHelmRemote(validIndexYAML(), nil)
 	indexCache := newGetOrSetProbe(aucache.NewMemoryCache[[]byte](), helmStampedeRequestCount)
-	cache := NewHelmIndexCache(remote, indexCache)
+	helmIndexCache := cache.NewHelmIndexCache(remote, indexCache)
 
 	assertConcurrentHelmLoadsCoalesce(t, remote, indexCache.calls, func(ctx context.Context) error {
-		index, err := cache.RetrieveIndex(ctx, "https://example.com")
+		index, err := helmIndexCache.RetrieveIndex(ctx, "https://example.com")
 		if err == nil && index == nil {
 			return fmt.Errorf("retrieved nil index")
 		}
@@ -160,12 +191,12 @@ func TestHelmChartCacheCoalescesConcurrentMisses(t *testing.T) {
 		{
 			name:          "OCI",
 			repositoryURL: "oci://example.com/charts",
-			chartVersion:  utils.Ptr("1.0.0"),
+			chartVersion:  new("1.0.0"),
 		},
 		{
 			name:          "HTTP",
 			repositoryURL: "https://example.com/charts",
-			chartVersion:  utils.Ptr("1.0.0"),
+			chartVersion:  new("1.0.0"),
 			indexData: []byte(`apiVersion: v1
 entries:
   mychart:
@@ -184,9 +215,9 @@ entries:
 			if testCase.indexData != nil {
 				require.NoError(t, indexCache.Set(context.Background(), testCase.repositoryURL, testCase.indexData, 0))
 			}
-			index := NewHelmIndexCache(remote, indexCache)
+			index := cache.NewHelmIndexCache(remote, indexCache)
 			chartCache := newGetOrSetProbe(aucache.NewMemoryCache[[]byte](), helmStampedeRequestCount)
-			cache := NewHelmChartCache(remote, index, chartCache)
+			helmChartCache := cache.NewHelmChartCache(remote, index, chartCache)
 			chartReference := openapi.HelmChartRepositoryChartReference{
 				RepositoryURL: testCase.repositoryURL,
 				ChartName:     "mychart",
@@ -194,7 +225,7 @@ entries:
 			}
 
 			assertConcurrentHelmLoadsCoalesce(t, remote, chartCache.calls, func(ctx context.Context) error {
-				chart, err := cache.RetrieveChart(ctx, chartReference)
+				chart, err := helmChartCache.RetrieveChart(ctx, chartReference)
 				if err == nil && string(chart) != "chart-data" {
 					return fmt.Errorf("got chart bytes %q, want %q", chart, "chart-data")
 				}

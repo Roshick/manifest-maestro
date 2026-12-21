@@ -9,12 +9,13 @@ import (
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+	aulogging "github.com/StephanHCB/go-autumn-logging"
+
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/repository/helmremote"
 	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/pkg/targz"
-	aulogging "github.com/StephanHCB/go-autumn-logging"
 )
 
 const (
@@ -81,6 +82,7 @@ func (c *HelmChartCache) retrieveHelmChartViaOCI(
 	ctx context.Context,
 	chartReference openapi.HelmChartRepositoryChartReference,
 ) ([]byte, error) {
+	//nolint:gosec // url.JoinPath builds an http(s) URL, not a filesystem path; traversal elements are cleaned by the url package
 	chartURL, err := url.JoinPath(chartReference.RepositoryURL, chartReference.ChartName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to construct chart url: %w", err)
@@ -120,6 +122,7 @@ func (c *HelmChartCache) retrieveHelmChartViaHTTP(
 	chartURL := chartEntry.URLs[0]
 	// no protocol => url is relative
 	if !strings.Contains(chartURL, "://") {
+		//nolint:gosec // url.JoinPath builds an http(s) URL, not a filesystem path; traversal elements are cleaned by the url package
 		chartURL, err = url.JoinPath(chartReference.RepositoryURL, chartURL)
 		if err != nil {
 			return nil, fmt.Errorf("failed to construct chart url: %w", err)
@@ -141,7 +144,9 @@ func (c *HelmChartCache) retrieveChart(
 	retention time.Duration,
 ) ([]byte, error) {
 	chartBytes, err := c.chartCache.GetOrSet(ctx, cacheKey, func(loadCtx context.Context) ([]byte, error) {
-		aulogging.Logger.Ctx(loadCtx).Info().Printf("cache miss for helm chart with key '%s', retrieving from remote", cacheKey)
+		aulogging.Logger.Ctx(loadCtx).
+			Info().
+			Printf("cache miss for helm chart with key '%s', retrieving from remote", cacheKey)
 		return c.helmRemote.GetChart(loadCtx, *chartURL)
 	}, retention)
 	if err != nil {

@@ -2,6 +2,7 @@ package cachemock
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 )
@@ -22,9 +23,7 @@ func (c *Cache[T]) Entries(_ context.Context) (map[string]T, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	out := make(map[string]T, len(c.entries))
-	for k, v := range c.entries {
-		out[k] = v
-	}
+	maps.Copy(out, c.entries)
 	return out, nil
 }
 
@@ -60,12 +59,18 @@ func (c *Cache[T]) Get(_ context.Context, key string) (*T, error) {
 	defer c.mu.RUnlock()
 	v, ok := c.entries[key]
 	if !ok {
+		//nolint:nilnil // aucache.Cache[Entity].Get uses (nil, nil) as its documented-by-behaviour miss contract (both upstream memory and redis implementations do the same); a sentinel error would break interface conformance
 		return nil, nil
 	}
 	return &v, nil
 }
 
-func (c *Cache[T]) GetOrSet(ctx context.Context, key string, loader func(context.Context) (T, error), retention time.Duration) (*T, error) {
+func (c *Cache[T]) GetOrSet(
+	ctx context.Context,
+	key string,
+	loader func(context.Context) (T, error),
+	retention time.Duration,
+) (*T, error) {
 	if cached, err := c.Get(ctx, key); err != nil {
 		return nil, err
 	} else if cached != nil {
@@ -76,7 +81,7 @@ func (c *Cache[T]) GetOrSet(ctx context.Context, key string, loader func(context
 	if err != nil {
 		return nil, err
 	}
-	if err := c.Set(ctx, key, value, retention); err != nil {
+	if err = c.Set(ctx, key, value, retention); err != nil {
 		return nil, err
 	}
 	return &value, nil

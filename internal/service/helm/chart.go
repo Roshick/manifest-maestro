@@ -3,13 +3,14 @@ package helm
 import (
 	"fmt"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/internal/utils"
-	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	v2cutil "helm.sh/helm/v4/pkg/chart/v2/util"
 	"helm.sh/helm/v4/pkg/strvals"
 	"sigs.k8s.io/yaml"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/internal/utils"
+	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 )
 
 type Chart struct {
@@ -44,7 +45,7 @@ func (c *Chart) ProcessDependencies(values map[string]any) error {
 func constructMetadata(helmChart *chart.Chart, dependency *chart.Dependency) openapi.HelmChartMetadata {
 	metadata := newMetadata(helmChart)
 	if dependency != nil && dependency.Alias != "" {
-		metadata.Alias = utils.Ptr(dependency.Alias)
+		metadata.Alias = new(dependency.Alias)
 	}
 
 	used := make([]bool, len(helmChart.Metadata.Dependencies))
@@ -89,7 +90,7 @@ func newMetadata(helmChart *chart.Chart) openapi.HelmChartMetadata {
 	return openapi.HelmChartMetadata{
 		Name:         helmChart.Metadata.Name,
 		Version:      helmChart.Metadata.Version,
-		AppVersion:   utils.Ptr(helmChart.Metadata.AppVersion),
+		AppVersion:   new(helmChart.Metadata.AppVersion),
 		Dependencies: make([]openapi.HelmChartMetadata, 0, len(helmChart.Dependencies())),
 	}
 }

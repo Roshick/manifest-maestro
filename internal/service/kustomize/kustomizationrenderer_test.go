@@ -1,3 +1,4 @@
+//nolint:testpackage // builds the production Kustomization via its unexported fileSystem/targetPath fields
 package kustomize
 
 import (
@@ -6,10 +7,11 @@ import (
 	"sync"
 	"testing"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
+	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 )
 
 func newTestKustomization(t *testing.T, files map[string]string) *Kustomization {
@@ -278,17 +280,15 @@ func TestKustomizationRenderer_SharedRenderer_ConcurrentRenders(t *testing.T) {
 	// goroutine must render its own filesystem, never a shared one.
 	kustomizations := make([]*Kustomization, goroutines)
 	ctx := t.Context()
-	for index := 0; index < goroutines; index++ {
+	for index := range goroutines {
 		kustomizations[index] = newMultiManifestTestKustomization(t, "shared")
 	}
 
 	results := make([]string, goroutines)
 	errs := make([]error, goroutines)
 	var waitGroup sync.WaitGroup
-	for index := 0; index < goroutines; index++ {
-		waitGroup.Add(1)
-		go func() {
-			defer waitGroup.Done()
+	for index := range goroutines {
+		waitGroup.Go(func() {
 			manifests, err := renderer.Render(ctx, kustomizations[index], nil)
 			if err != nil {
 				errs[index] = err
@@ -300,7 +300,7 @@ func TestKustomizationRenderer_SharedRenderer_ConcurrentRenders(t *testing.T) {
 				return
 			}
 			results[index] = string(actual)
-		}()
+		})
 	}
 	waitGroup.Wait()
 

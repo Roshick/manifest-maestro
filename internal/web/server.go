@@ -14,15 +14,15 @@ import (
 	"github.com/Roshick/go-autumn-web/metrics"
 	"github.com/Roshick/go-autumn-web/resiliency"
 	"github.com/Roshick/go-autumn-web/tracing"
-	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/internal/utils"
+
 	"github.com/Roshick/manifest-maestro/internal/web/controller"
 
-	"github.com/Roshick/manifest-maestro/internal/config"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/riandyrn/otelchi"
+
+	"github.com/Roshick/manifest-maestro/internal/config"
 )
 
 type Controller interface {
@@ -113,9 +113,10 @@ func (s *Server) setupRootMiddlewares(_ context.Context) {
 	s.Router.Use(metrics.NewRequestMetricsMiddleware(nil))
 
 	s.Router.Use(resiliency.NewPanicRecoveryMiddleware(&resiliency.PanicRecoveryMiddlewareOptions{
-		ErrorResponse: &controller.APIError{StatusCode: http.StatusInternalServerError, Error: openapi.Error{
-			Title: utils.Ptr("Internal server error"),
-		}},
+		ErrorResponse: &controller.APIError{
+			StatusCode: http.StatusInternalServerError,
+			Title:      new("Internal server error"),
+		},
 	}))
 }
 
@@ -140,6 +141,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	srvPrimary := s.CreatePrimaryServer(ctx)
 
+	//nolint:gosec // the shutdown goroutine derives its timeout from context.Background on purpose: the parent ctx is cancelled by this goroutine's own defer cancel(), so graceful shutdown must not inherit it
 	go func() {
 		<-sig // wait for signal notification
 		defer cancel()

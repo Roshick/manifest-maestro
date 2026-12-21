@@ -1,10 +1,10 @@
 package utils
 
+import "maps"
+
 func DeepMerge(a, b map[string]any) map[string]any {
 	out := make(map[string]any, len(a))
-	for key, value := range a {
-		out[key] = value
-	}
+	maps.Copy(out, a)
 	for key, value := range b {
 		valueAsMap, ok := value.(map[string]any)
 		if !ok {

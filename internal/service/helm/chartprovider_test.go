@@ -1,27 +1,29 @@
-package helm
+package helm_test
 
 import (
 	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/go-git/go-git/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"helm.sh/helm/v4/pkg/chart/loader/archive"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
-	"github.com/Roshick/manifest-maestro/internal/utils"
+	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/pkg/targz"
 	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
 	"github.com/Roshick/manifest-maestro/test/mock/gitmock"
 	"github.com/Roshick/manifest-maestro/test/mock/helmremotemock"
-	"github.com/go-git/go-git/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"helm.sh/helm/v4/pkg/chart/loader/archive"
 )
 
-func setupChartProvider(t *testing.T) (*ChartProvider, *helmremotemock.ChartMock, *gitmock.Mock) {
+func setupChartProvider(t *testing.T) (*helm.ChartProvider, *helmremotemock.ChartMock, *gitmock.Mock) {
 	t.Helper()
 
 	gitMock := gitmock.NewMock().
@@ -44,7 +46,7 @@ func setupChartProvider(t *testing.T) (*ChartProvider, *helmremotemock.ChartMock
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, indexCacheMock)
 	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
 
-	provider := NewChartProvider(helmChartCache, gitRepoCache)
+	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 	return provider, chartRemoteMock, gitMock
 }
 
@@ -52,8 +54,8 @@ func TestChartProvider_GetHelmChart_InvalidReference(t *testing.T) {
 	provider, _, _ := setupChartProvider(t)
 
 	_, err := provider.GetHelmChart(context.Background(), openapi.HelmChartReference{})
-	assert.Error(t, err)
-	assert.IsType(t, &ChartReferenceInvalidError{}, err)
+	require.Error(t, err)
+	require.ErrorAs(t, err, new(*helm.ChartReferenceInvalidError))
 }
 
 func TestChartProvider_GetHelmChart_GitReference_NoDependencies(t *testing.T) {
@@ -81,7 +83,7 @@ func TestChartProvider_GetHelmChart_GitReference_NoDependencies(t *testing.T) {
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, indexCacheMock)
 	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
 
-	provider := NewChartProvider(helmChartCache, gitRepoCache)
+	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 
 	chart, err := provider.GetHelmChart(ctx, openapi.HelmChartReference{
 		GitRepositoryPathReference: &openapi.GitRepositoryPathReference{
@@ -116,13 +118,13 @@ func TestChartProvider_GetHelmChart_HelmRepoReference_NoDependencies(t *testing.
 	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
 	gitRepoCache := cache.NewGitRepositoryCache(gitMock, gitRefCacheMock, gitCacheMock)
 
-	provider := NewChartProvider(helmChartCache, gitRepoCache)
+	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 
 	chart, err := provider.GetHelmChart(ctx, openapi.HelmChartReference{
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "mychart",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	})
 	require.NoError(t, err)
@@ -156,13 +158,13 @@ func TestChartProvider_GetHelmChart_WithDependencies(t *testing.T) {
 	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
 	gitRepoCache := cache.NewGitRepositoryCache(gitMock, gitRefCacheMock, gitCacheMock)
 
-	provider := NewChartProvider(helmChartCache, gitRepoCache)
+	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 
 	chart, err := provider.GetHelmChart(ctx, openapi.HelmChartReference{
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "main-chart",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	})
 	require.NoError(t, err)
@@ -205,13 +207,13 @@ func TestChartProvider_GetHelmChart_MultipleDependencies(t *testing.T) {
 	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
 	gitRepoCache := cache.NewGitRepositoryCache(gitMock, gitRefCacheMock, gitCacheMock)
 
-	provider := NewChartProvider(helmChartCache, gitRepoCache)
+	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 
 	chart, err := provider.GetHelmChart(ctx, openapi.HelmChartReference{
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "main",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	})
 	require.NoError(t, err)
@@ -241,7 +243,9 @@ func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *test
 	// dependency tarball trips it. The budget is read when the loader runs,
 	// so this affects the code path under test.
 	originalLimit := archive.MaxDecompressedChartSize
+	//nolint:reassign // the test must temporarily lower helm's documented tunable budget to exercise the decompression guard
 	archive.MaxDecompressedChartSize = 16
+	//nolint:reassign // restore of the tunable above; same temporary override
 	t.Cleanup(func() { archive.MaxDecompressedChartSize = originalLimit })
 
 	depTarball := createChartTarball(t, "dep-chart", "2.0.0", nil)
@@ -257,13 +261,13 @@ func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *test
 	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
 	gitRepoCache := cache.NewGitRepositoryCache(gitmock.NewMock(), cachemock.New[string](), cachemock.New[[]byte]())
 
-	provider := NewChartProvider(helmChartCache, gitRepoCache)
+	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 
 	_, err := provider.GetHelmChart(ctx, openapi.HelmChartReference{
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "main-chart",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	})
 
@@ -293,13 +297,13 @@ func TestChartProvider_GetHelmChart_RepeatedCalls_DoNotShareParsedState(t *testi
 	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
 	gitRepoCache := cache.NewGitRepositoryCache(gitmock.NewMock(), cachemock.New[string](), cachemock.New[[]byte]())
 
-	provider := NewChartProvider(helmChartCache, gitRepoCache)
+	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 
 	reference := openapi.HelmChartReference{
 		HelmChartRepositoryChartReference: &openapi.HelmChartRepositoryChartReference{
 			RepositoryURL: "oci://example.com/charts",
 			ChartName:     "main-chart",
-			ChartVersion:  utils.Ptr("1.0.0"),
+			ChartVersion:  new("1.0.0"),
 		},
 	}
 
@@ -335,15 +339,18 @@ func createChartTarball(t *testing.T, name, version string, deps []chartDep) []b
 	chartDir := memFS.Join(memFS.Root, name)
 	require.NoError(t, memFS.MkdirAll(chartDir))
 
-	chartYAML := "apiVersion: v2\nname: " + name + "\nversion: " + version + "\n"
+	var chartYAML strings.Builder
+	chartYAML.WriteString("apiVersion: v2\nname: " + name + "\nversion: " + version + "\n")
 	if len(deps) > 0 {
-		chartYAML += "dependencies:\n"
+		chartYAML.WriteString("dependencies:\n")
 		for _, d := range deps {
-			chartYAML += "  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n"
+			chartYAML.WriteString(
+				"  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n",
+			)
 		}
 	}
 
-	writeMemFile(t, memFS, memFS.Join(chartDir, "Chart.yaml"), chartYAML)
+	writeMemFile(t, memFS, memFS.Join(chartDir, "Chart.yaml"), chartYAML.String())
 	// A values.yaml makes the parsed chart carry a live values map, which is
 	// what the state-isolation regression test below mutates.
 	writeMemFile(t, memFS, memFS.Join(chartDir, "values.yaml"), "greeting: hello\n")
@@ -361,15 +368,18 @@ func createChartTarball(t *testing.T, name, version string, deps []chartDep) []b
 func writeChartToDir(t *testing.T, dir, name, version string, deps []chartDep) {
 	t.Helper()
 
-	chartYAML := "apiVersion: v2\nname: " + name + "\nversion: " + version + "\n"
+	var chartYAML strings.Builder
+	chartYAML.WriteString("apiVersion: v2\nname: " + name + "\nversion: " + version + "\n")
 	if len(deps) > 0 {
-		chartYAML += "dependencies:\n"
+		chartYAML.WriteString("dependencies:\n")
 		for _, d := range deps {
-			chartYAML += "  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n"
+			chartYAML.WriteString(
+				"  - name: " + d.Name + "\n    version: " + d.Version + "\n    repository: " + d.Repository + "\n",
+			)
 		}
 	}
 
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "Chart.yaml"), []byte(chartYAML), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Chart.yaml"), []byte(chartYAML.String()), 0644))
 
 	templatesDir := filepath.Join(dir, "templates")
 	require.NoError(t, os.MkdirAll(templatesDir, 0755))

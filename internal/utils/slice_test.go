@@ -1,9 +1,11 @@
-package utils
+package utils_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 func TestUnique(t *testing.T) {
@@ -36,16 +38,16 @@ func TestUnique(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, Unique(tt.values))
+			assert.Equal(t, tt.expected, utils.Unique(tt.values))
 		})
 	}
 }
 
 func TestUnique_Ints(t *testing.T) {
-	assert.Equal(t, []int{3, 1, 2}, Unique([]int{3, 1, 3, 2, 1}))
+	assert.Equal(t, []int{3, 1, 2}, utils.Unique([]int{3, 1, 3, 2, 1}))
 }
 
 func TestIndicatorMap(t *testing.T) {
-	assert.Equal(t, map[string]bool{"a": true, "b": true}, IndicatorMap([]string{"a", "b", "a"}))
-	assert.Equal(t, map[int]bool{}, IndicatorMap([]int{}))
+	assert.Equal(t, map[string]bool{"a": true, "b": true}, utils.IndicatorMap([]string{"a", "b", "a"}))
+	assert.Equal(t, map[int]bool{}, utils.IndicatorMap([]int{}))
 }

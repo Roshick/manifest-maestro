@@ -1,3 +1,4 @@
+//nolint:testpackage // depends on the package-private newTestKustomization helper which needs unexported Kustomization fields
 package kustomize
 
 import (
@@ -18,11 +19,18 @@ func TestKustomizationRenderer_Render_RejectsRemoteReferences(t *testing.T) {
 	defer srv.Close()
 
 	kustomizations := map[string]map[string]string{
-		"resource":       {"kustomization.yaml": "resources:\n  - " + srv.URL + "/r.yaml\n"},
-		"configmap file": {"kustomization.yaml": "configMapGenerator:\n  - name: c\n    files:\n      - key=" + srv.URL + "/f\n"},
-		"configmap env":  {"kustomization.yaml": "configMapGenerator:\n  - name: c\n    envs:\n      - " + srv.URL + "/e\n"},
-		"patch":          {"kustomization.yaml": "patches:\n  - path: " + srv.URL + "/p.yaml\n"},
-		"git":            {"kustomization.yaml": "resources:\n  - git@github.com:org/repo.git\n"},
+		"resource": {"kustomization.yaml": "resources:\n  - " + srv.URL + "/r.yaml\n"},
+		"configmap file": {
+			"kustomization.yaml": "configMapGenerator:\n  - name: c\n    files:\n      - key=" + srv.URL + "/f\n",
+		},
+		"configmap env": {
+			"kustomization.yaml": "configMapGenerator:\n  - name: c\n    envs:\n      - " + srv.URL + "/e\n",
+		},
+		"patch":                 {"kustomization.yaml": "patches:\n  - path: " + srv.URL + "/p.yaml\n"},
+		"patchesStrategicMerge": {"kustomization.yaml": "patchesStrategicMerge:\n  - " + srv.URL + "/p.yaml\n"},
+		"patchesJson6902":       {"kustomization.yaml": "patchesJson6902:\n  - path: " + srv.URL + "/p.yaml\n"},
+		"bases":                 {"kustomization.yaml": "bases:\n  - " + srv.URL + "/r.yaml\n"},
+		"git":                   {"kustomization.yaml": "resources:\n  - git@github.com:org/repo.git\n"},
 		"nested base": {
 			"kustomization.yaml":      "resources:\n  - base\n",
 			"base/kustomization.yaml": "resources:\n  - HTTPS://example.com/r.yaml\n",

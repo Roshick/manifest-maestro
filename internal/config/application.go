@@ -71,7 +71,9 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 		return err
 	}
 	if c.AuthBasicUsername == "" || c.AuthBasicPassword == "" {
-		return fmt.Errorf("AUTH_BASIC_USERNAME and AUTH_BASIC_PASSWORD are required, the REST API is only accessible with basic authentication")
+		return fmt.Errorf(
+			"AUTH_BASIC_USERNAME and AUTH_BASIC_PASSWORD are required, the REST API is only accessible with basic authentication",
+		)
 	}
 	if c.ServerMaxConcurrentRequests < 1 {
 		return fmt.Errorf("SERVER_MAX_CONCURRENT_REQUESTS must be at least 1")
@@ -79,7 +81,9 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 	// GitHub credentials are required. Without them requests would fail later
 	// with opaque 500s ("missing public modulus"). Fail fast at startup instead.
 	if c.GitHubAppID <= 0 || c.GitHubAppInstallationID <= 0 || c.GitHubAppPrivateKey.N == nil {
-		return fmt.Errorf("GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY are required for GitHub chart sources")
+		return fmt.Errorf(
+			"GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY are required for GitHub chart sources",
+		)
 	}
 	return nil
 }
@@ -87,13 +91,13 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 func (c *ApplicationConfig) parseEnv() error {
 	return env.ParseWithOptions(c, env.Options{
 		FuncMap: map[reflect.Type]env.ParserFunc{
-			reflect.TypeOf(rsa.PrivateKey{}): func(v string) (any, error) {
+			reflect.TypeFor[rsa.PrivateKey](): func(v string) (any, error) {
 				return parseGithubPrivateKey(v)
 			},
-			reflect.TypeOf(SynchronizationMethod(0)): func(v string) (any, error) {
+			reflect.TypeFor[SynchronizationMethod](): func(v string) (any, error) {
 				return parseSynchronizationMethod(v)
 			},
-			reflect.TypeOf(HelmHostProviders{}): func(v string) (any, error) {
+			reflect.TypeFor[HelmHostProviders](): func(v string) (any, error) {
 				return parseHelmHostProviders(v)
 			},
 		},
@@ -188,7 +192,7 @@ func buildOCIProviderFromRaw(raw helmHostProviderRaw) getter.Provider {
 	return getter.Provider{Schemes: schemes, New: func(options ...getter.Option) (getter.Getter, error) {
 		if username != "" && password != "" {
 			client, err := registry.NewClient(
-				registry.ClientOptBasicAuth(username, password),
+				registry.ClientOptBasicAuthAllHosts(username, password),
 			)
 			if err != nil {
 				return nil, err

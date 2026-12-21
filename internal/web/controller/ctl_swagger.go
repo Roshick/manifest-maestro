@@ -10,13 +10,13 @@ import (
 	openapi "github.com/Roshick/manifest-maestro-api"
 )
 
+type SwaggerController struct{}
+
 // NewSwaggerController creates the controller for the API documentation.
 // The endpoints are intentionally unauthenticated.
 func NewSwaggerController() *SwaggerController {
 	return &SwaggerController{}
 }
-
-type SwaggerController struct{}
 
 func (c *SwaggerController) WireUp(_ context.Context, r chi.Router) {
 	r.Handle("/index.html", http.RedirectHandler("/swagger-ui/index.html", http.StatusPermanentRedirect))

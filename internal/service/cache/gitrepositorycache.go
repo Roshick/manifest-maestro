@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/go-git/go-git/v5"
+
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/pkg/targz"
-	"github.com/go-git/go-git/v5"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
@@ -36,7 +37,11 @@ type GitRepositoryCache struct {
 	tarballCache aucache.Cache[[]byte]
 }
 
-func NewGitRepositoryCache(git Git, refCache aucache.Cache[string], tarballCache aucache.Cache[[]byte]) *GitRepositoryCache {
+func NewGitRepositoryCache(
+	git Git,
+	refCache aucache.Cache[string],
+	tarballCache aucache.Cache[[]byte],
+) *GitRepositoryCache {
 	return &GitRepositoryCache{
 		git:          git,
 		refCache:     refCache,
@@ -54,7 +59,9 @@ func (c *GitRepositoryCache) RetrieveRepository(
 
 	key := c.cacheKey(repositoryURL, commitHash)
 	cached, err := c.tarballCache.GetOrSet(ctx, key, func(loadCtx context.Context) ([]byte, error) {
-		aulogging.Logger.Ctx(loadCtx).Info().Printf("cache miss for git repository with key '%s', retrieving from remote", key)
+		aulogging.Logger.Ctx(loadCtx).
+			Info().
+			Printf("cache miss for git repository with key '%s', retrieving from remote", key)
 		return c.fetchAsTarball(loadCtx, repositoryURL, commitHash)
 	}, tarballCacheRetention)
 	if err != nil {

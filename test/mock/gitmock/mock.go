@@ -35,13 +35,17 @@ func NewMock() *Mock {
 }
 
 // WithToHash sets a custom handler for ToHash calls.
-func (m *Mock) WithToHash(fn func(ctx context.Context, repositoryURL string, gitReference string) (string, error)) *Mock {
+func (m *Mock) WithToHash(
+	fn func(ctx context.Context, repositoryURL string, gitReference string) (string, error),
+) *Mock {
 	m.toHashFn = fn
 	return m
 }
 
 // WithCloneCommit sets a custom handler for CloneCommit calls.
-func (m *Mock) WithCloneCommit(fn func(ctx context.Context, repositoryURL string, reference string) (*git.Repository, error)) *Mock {
+func (m *Mock) WithCloneCommit(
+	fn func(ctx context.Context, repositoryURL string, reference string) (*git.Repository, error),
+) *Mock {
 	m.cloneCommitFn = fn
 	return m
 }

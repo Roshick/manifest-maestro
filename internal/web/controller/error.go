@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 
+	aulogging "github.com/StephanHCB/go-autumn-logging"
+	"github.com/go-chi/render"
+
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/git"
@@ -12,13 +15,11 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
-	"github.com/Roshick/manifest-maestro/internal/utils"
-	aulogging "github.com/StephanHCB/go-autumn-logging"
-	"github.com/go-chi/render"
 )
 
 type APIError struct {
 	openapi.Error
+
 	StatusCode int `json:"-"`
 }
 
@@ -34,74 +35,71 @@ func handleError(ctx context.Context, w http.ResponseWriter, r *http.Request, er
 }
 
 func handleErrorWrapped(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) error {
-	switch {
-	case errors.As(err, new(*config.RedirectPolicyError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Helm repository redirect refused"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	case errors.As(err, new(*helmremote.RepositoryNotFoundError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Helm repository not found"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	case errors.As(err, new(*helmremote.RepositoryChartNotFoundError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Helm repository chart not found"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	case errors.As(err, new(*helmremote.MissingProviderError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Helm repository provider missing"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	case errors.As(err, new(*cache.InvalidHelmRepositoryURLError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Helm repository URL invalid"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	case errors.As(err, new(*git.RepositoryURLInvalidError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Git repository URL invalid"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	case errors.As(err, new(*git.RepositoryNotFoundError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Git repository not found"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	case errors.As(err, new(*git.RepositoryReferenceNotFoundError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Git repository reference not found"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	case errors.As(err, new(*helm.ChartReferenceInvalidError)):
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title:  utils.Ptr("Helm chart reference invalid"),
-			Detail: utils.Ptr(err.Error()),
-		}})
-	// The wrapped errors below can contain internal details such as resolved
-	// filesystem paths. Log them server-side and return a generic message to
-	// the client instead of reflecting err.Error().
-	case errors.As(err, new(*helm.ChartBuildError)):
-		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("helm chart build failed")
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title: utils.Ptr("Failed to build Helm chart"),
-		}})
-	case errors.As(err, new(*helm.ChartRenderError)):
-		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("helm chart render failed")
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title: utils.Ptr("Failed to render Helm chart"),
-		}})
-	case errors.As(err, new(*kustomize.KustomizationRenderError)):
-		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("kustomize render failed")
-		return render.Render(w, r, &APIError{StatusCode: http.StatusBadRequest, Error: openapi.Error{
-			Title: utils.Ptr("Failed to render Kustomize kustomization"),
-		}})
-	default:
-		aulogging.Logger.Ctx(ctx).Error().WithErr(err).Printf("unhandled error occurred")
-		return render.Render(w, r, &APIError{StatusCode: http.StatusInternalServerError, Error: openapi.Error{
-			Title: utils.Ptr("Internal server error"),
-		}})
+	type errorCase struct {
+		target    any
+		logMsg    string
+		title     string
+		reflected bool
 	}
+
+	// The error types listed with reflected set to true may be described to the client in full.
+	errorCases := []errorCase{
+		{target: new(*config.RedirectPolicyError), title: "Helm repository redirect refused", reflected: true},
+		{target: new(*helmremote.RepositoryNotFoundError), title: "Helm repository not found", reflected: true},
+		{
+			target:    new(*helmremote.RepositoryChartNotFoundError),
+			title:     "Helm repository chart not found",
+			reflected: true,
+		},
+		{target: new(*helmremote.MissingProviderError), title: "Helm repository provider missing", reflected: true},
+		{target: new(*cache.InvalidHelmRepositoryURLError), title: "Helm repository URL invalid", reflected: true},
+		{target: new(*git.RepositoryURLInvalidError), title: "Git repository URL invalid", reflected: true},
+		{target: new(*git.RepositoryNotFoundError), title: "Git repository not found", reflected: true},
+		{
+			target:    new(*git.RepositoryReferenceNotFoundError),
+			title:     "Git repository reference not found",
+			reflected: true,
+		},
+		{target: new(*helm.ChartReferenceInvalidError), title: "Helm chart reference invalid", reflected: true},
+		// The wrapped errors below can contain internal details such as resolved
+		// filesystem paths. Log them server-side and return a generic message to
+		// the client instead of reflecting err.Error().
+		{target: new(*helm.ChartBuildError), logMsg: "helm chart build failed", title: "Failed to build Helm chart"},
+		{target: new(*helm.ChartRenderError), logMsg: "helm chart render failed", title: "Failed to render Helm chart"},
+		{
+			target: new(*kustomize.KustomizationRenderError),
+			logMsg: "kustomize render failed",
+			title:  "Failed to render Kustomize kustomization",
+		},
+	}
+
+	for _, ec := range errorCases {
+		if !errors.As(err, ec.target) {
+			continue
+		}
+		if ec.logMsg != "" {
+			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("%s", ec.logMsg)
+		}
+		return renderError(w, r, http.StatusBadRequest, ec.title, ec.reflected, err)
+	}
+
+	aulogging.Logger.Ctx(ctx).Error().WithErr(err).Printf("unhandled error occurred")
+	return renderError(w, r, http.StatusInternalServerError, "Internal server error", false, err)
+}
+
+// renderError renders an APIError response, reflecting err.Error() as the error detail
+// when reflectDetail is true.
+func renderError(
+	w http.ResponseWriter,
+	r *http.Request,
+	statusCode int,
+	title string,
+	reflectDetail bool,
+	err error,
+) error {
+	apiError := &APIError{StatusCode: statusCode, Title: new(title)}
+	if reflectDetail {
+		apiError.Detail = new(err.Error())
+	}
+	return render.Render(w, r, apiError)
 }

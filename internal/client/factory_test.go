@@ -1,4 +1,4 @@
-package client
+package client_test
 
 import (
 	"net/http"
@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/internal/client"
 )
 
 func TestNewHTTPClientDoesNotLeakBasicAuthOnCrossOriginRedirect(t *testing.T) {
@@ -32,9 +34,9 @@ func TestNewHTTPClientDoesNotLeakBasicAuthOnCrossOriginRedirect(t *testing.T) {
 	}))
 	defer origin.Close()
 
-	opts := DefaultHTTPClientOptions()
-	opts.BasicAuthOptions = &BasicAuthOptions{Username: "user", Password: "secret"}
-	httpClient, err := NewFactory().NewHTTPClient("test", opts)
+	opts := client.DefaultHTTPClientOptions()
+	opts.BasicAuthOptions = &client.BasicAuthOptions{Username: "user", Password: "secret"}
+	httpClient, err := client.NewFactory().NewHTTPClient("test", opts)
 	require.NoError(t, err)
 
 	resp, err := httpClient.Get(origin.URL + "/same-origin")

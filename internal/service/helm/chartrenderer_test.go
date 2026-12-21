@@ -1,3 +1,4 @@
+//nolint:testpackage // builds the production Chart via unexported fields and tests the unexported copyMergedValues function
 package helm
 
 import (
@@ -5,12 +6,12 @@ import (
 	"sync"
 	"testing"
 
-	openapi "github.com/Roshick/manifest-maestro-api"
-	"github.com/Roshick/manifest-maestro/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/chart/common"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
+
+	openapi "github.com/Roshick/manifest-maestro-api"
 )
 
 func newRenderTestChart() *Chart {
@@ -34,10 +35,14 @@ func newRenderTestChart() *Chart {
 func TestChartRenderer_Render_SimpleChart(t *testing.T) {
 	renderer := NewChartRenderer([]string{"v1"})
 
-	manifests, metadata, err := renderer.Render(context.Background(), newRenderTestChart(), &openapi.HelmRenderParameters{
-		ReleaseName: utils.Ptr("rel"),
-		Namespace:   utils.Ptr("ns"),
-	})
+	manifests, metadata, err := renderer.Render(
+		context.Background(),
+		newRenderTestChart(),
+		&openapi.HelmRenderParameters{
+			ReleaseName: new("rel"),
+			Namespace:   new("ns"),
+		},
+	)
 
 	require.NoError(t, err)
 	require.Len(t, manifests, 1)
@@ -80,7 +85,7 @@ func TestChartRenderer_Render_ConcurrentRenders_AreIsolated(t *testing.T) {
 	results := make([][]openapi.Manifest, workers)
 	errs := make([]error, workers)
 
-	for i := 0; i < workers; i++ {
+	for i := range workers {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -92,7 +97,7 @@ func TestChartRenderer_Render_ConcurrentRenders_AreIsolated(t *testing.T) {
 	}
 	wg.Wait()
 
-	for i := 0; i < workers; i++ {
+	for i := range workers {
 		require.NoError(t, errs[i])
 		require.Len(t, results[i], 1)
 		assert.Equal(t,
@@ -103,6 +108,23 @@ func TestChartRenderer_Render_ConcurrentRenders_AreIsolated(t *testing.T) {
 			results[i][0].Content["data"],
 		)
 	}
+}
+
+func TestCopyMergedValues_DeepCopiesValues(t *testing.T) {
+	original := common.Values{
+		"replicas": 1,
+		"nested":   common.Values{"message": "hello"},
+	}
+
+	copied, err := copyMergedValues(original)
+	require.NoError(t, err)
+	assert.Equal(t,
+		map[string]any{"replicas": 1, "nested": common.Values{"message": "hello"}},
+		copied,
+	)
+
+	original["replicas"] = 2
+	assert.Equal(t, 1, copied["replicas"], "copied values must not alias the originals")
 }
 
 func quoteInt(i int) string {

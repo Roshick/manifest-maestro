@@ -10,9 +10,6 @@ import (
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	"github.com/Roshick/go-autumn-web/auth"
-	"github.com/Roshick/manifest-maestro/internal/client"
-	"github.com/Roshick/manifest-maestro/internal/service/cache"
-	"github.com/Roshick/manifest-maestro/internal/web/controller"
 	"github.com/google/go-github/v93/github"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
@@ -22,7 +19,13 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/trace"
 
+	"github.com/Roshick/manifest-maestro/internal/client"
+	"github.com/Roshick/manifest-maestro/internal/service/cache"
+	"github.com/Roshick/manifest-maestro/internal/web/controller"
+
 	logging "github.com/Roshick/go-autumn-slog"
+	aulogging "github.com/StephanHCB/go-autumn-logging"
+
 	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/clock"
 	augit "github.com/Roshick/manifest-maestro/internal/repository/git"
@@ -30,7 +33,6 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
 	"github.com/Roshick/manifest-maestro/internal/web"
-	aulogging "github.com/StephanHCB/go-autumn-logging"
 )
 
 type Clock interface {
@@ -124,9 +126,7 @@ func (a *Application) Create(ctx context.Context) error {
 	if err := a.createGit(ctx); err != nil {
 		return fmt.Errorf("failed to set up git: %w", err)
 	}
-	if err := a.createHelmRemote(ctx); err != nil {
-		return fmt.Errorf("failed to set up helm-remote: %w", err)
-	}
+	a.createHelmRemote(ctx)
 
 	// services (business logic)
 	if err := a.createGitRepositoryCache(ctx); err != nil {
@@ -138,18 +138,10 @@ func (a *Application) Create(ctx context.Context) error {
 	if err := a.createHelmChartCache(ctx); err != nil {
 		return fmt.Errorf("failed to set up helm chart cache: %w", err)
 	}
-	if err := a.createHelmChartProvider(ctx); err != nil {
-		return fmt.Errorf("failed to set up helm chart provider: %w", err)
-	}
-	if err := a.createHelmChartRenderer(ctx); err != nil {
-		return fmt.Errorf("failed to set up helm chart renderer: %w", err)
-	}
-	if err := a.createKustomizationProvider(ctx); err != nil {
-		return fmt.Errorf("failed to set up kustomization provider: %w", err)
-	}
-	if err := a.createKustomizationRenderer(ctx); err != nil {
-		return fmt.Errorf("failed to set up kustomization renderer: %w", err)
-	}
+	a.createHelmChartProvider(ctx)
+	a.createHelmChartRenderer(ctx)
+	a.createKustomizationProvider(ctx)
+	a.createKustomizationRenderer(ctx)
 
 	// web stack
 	a.setupAuthorization(ctx)
@@ -220,6 +212,7 @@ func (a *Application) createLogging(_ context.Context) error {
 	}
 
 	slog.SetDefault(a.Logger)
+	//nolint:reassign // go-autumn-logging documents its Logger global as the singleton to set at startup; that is the library's intended usage
 	aulogging.Logger = logging.New()
 	return nil
 }
@@ -298,20 +291,19 @@ func (a *Application) createGitHub(_ context.Context) error {
 func (a *Application) createGit(_ context.Context) error {
 	if a.Git == nil {
 		authProvider := augit.NewGitHubAppAuthProvider(a.GitHubClient, a.ApplicationCfg.GitHubAppInstallationID)
-		if iGit, err := augit.New(authProvider.GetAuth); err != nil {
+		iGit, err := augit.New(authProvider.GetAuth)
+		if err != nil {
 			return err
-		} else {
-			a.Git = iGit
 		}
+		a.Git = iGit
 	}
 	return nil
 }
 
-func (a *Application) createHelmRemote(_ context.Context) error {
+func (a *Application) createHelmRemote(_ context.Context) {
 	if a.HelmRemote == nil {
 		a.HelmRemote = helmremote.New(a.ApplicationCfg.HelmHostProviders)
 	}
-	return nil
 }
 
 func (a *Application) createGitRepositoryCache(_ context.Context) error {
@@ -351,33 +343,29 @@ func (a *Application) createHelmChartCache(_ context.Context) error {
 	return nil
 }
 
-func (a *Application) createHelmChartProvider(_ context.Context) error {
+func (a *Application) createHelmChartProvider(_ context.Context) {
 	if a.HelmChartProvider == nil {
 		a.HelmChartProvider = helm.NewChartProvider(a.HelmChartCache, a.GitRepositoryCache)
 	}
-	return nil
 }
 
-func (a *Application) createHelmChartRenderer(_ context.Context) error {
+func (a *Application) createHelmChartRenderer(_ context.Context) {
 	if a.HelmChartRenderer == nil {
 		apiVersions := a.ApplicationCfg.HelmDefaultKubernetesAPIVersions
 		a.HelmChartRenderer = helm.NewChartRenderer(apiVersions)
 	}
-	return nil
 }
 
-func (a *Application) createKustomizationProvider(_ context.Context) error {
+func (a *Application) createKustomizationProvider(_ context.Context) {
 	if a.KustomizationProvider == nil {
 		a.KustomizationProvider = kustomize.NewKustomizationProvider(a.GitRepositoryCache)
 	}
-	return nil
 }
 
-func (a *Application) createKustomizationRenderer(_ context.Context) error {
+func (a *Application) createKustomizationRenderer(_ context.Context) {
 	if a.KustomizationRenderer == nil {
 		a.KustomizationRenderer = kustomize.NewKustomizationRenderer()
 	}
-	return nil
 }
 
 func (a *Application) createHealthController(_ context.Context) {
@@ -392,7 +380,7 @@ func (a *Application) createMetricsController(_ context.Context) {
 	a.MetricsCtl = controller.NewMetricsController()
 }
 
-func (a *Application) createProfilerController(ctx context.Context) {
+func (a *Application) createProfilerController(_ context.Context) {
 	a.ProfilerCtl = controller.NewProfilerController(a.AuthorizationFns)
 }
 
@@ -440,7 +428,10 @@ func createCache[T any](a *Application, namespace string) (aucache.Cache[T], err
 		redisURL := a.ApplicationCfg.SynchronizationRedisURL
 		redisPassword := a.ApplicationCfg.SynchronizationRedisPassword
 		return aucache.NewRedisCache[T](redisURL, redisPassword, namespace)
-	default:
+	case config.SynchronizationMethodMemory, config.SynchronizationMethodUnknown:
+		// Unknown is unreachable: env parsing rejects invalid values and
+		// falls back to memory synchronization.
 		return aucache.NewMemoryCache[T](), nil
 	}
+	panic("unreachable: all synchronization methods handled above")
 }

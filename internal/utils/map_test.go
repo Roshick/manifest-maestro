@@ -1,9 +1,11 @@
-package utils
+package utils_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 func TestDeepMerge(t *testing.T) {
@@ -65,7 +67,7 @@ func TestDeepMerge(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, DeepMerge(tt.a, tt.b))
+			assert.Equal(t, tt.expected, utils.DeepMerge(tt.a, tt.b))
 		})
 	}
 }
@@ -74,7 +76,7 @@ func TestDeepMerge_DoesNotMutateInputs(t *testing.T) {
 	a := map[string]any{"key": "a"}
 	b := map[string]any{"key": "b"}
 
-	result := DeepMerge(a, b)
+	result := utils.DeepMerge(a, b)
 
 	assert.Equal(t, map[string]any{"key": "b"}, result)
 	assert.Equal(t, map[string]any{"key": "a"}, a)

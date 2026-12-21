@@ -34,6 +34,7 @@ type BasicAuthOptions struct {
 
 type HTTPClientOptions struct {
 	*BasicAuthOptions
+
 	Timeout time.Duration
 }
 

@@ -9,11 +9,11 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+type HealthController struct{}
+
 func NewHealthController() *HealthController {
 	return &HealthController{}
 }
-
-type HealthController struct{}
 
 func (c *HealthController) WireUp(_ context.Context, r chi.Router) {
 	r.Group(func(r chi.Router) {
