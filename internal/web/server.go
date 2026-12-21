@@ -29,6 +29,14 @@ type Controller interface {
 	WireUp(ctx context.Context, r chi.Router)
 }
 
+// Default HTTP server timeouts and graceful shutdown grace period.
+const (
+	defaultReadTimeout         = 10 * time.Second
+	defaultWriteTimeout        = 120 * time.Second
+	defaultIdleTimeout         = 120 * time.Second
+	defaultShutdownGracePeriod = 30 * time.Second
+)
+
 type Server struct {
 	primaryAddress  string
 	applicationName string
@@ -61,11 +69,11 @@ func NewServer(
 		controllers:           controllers,
 		maxConcurrentRequests: maxConcurrentRequests,
 
-		readTimeout:  10 * time.Second,
-		writeTimeout: 120 * time.Second,
-		idleTimeout:  120 * time.Second,
+		readTimeout:  defaultReadTimeout,
+		writeTimeout: defaultWriteTimeout,
+		idleTimeout:  defaultIdleTimeout,
 
-		shutdownGracePeriod: 30 * time.Second,
+		shutdownGracePeriod: defaultShutdownGracePeriod,
 	}
 
 	if err := server.WireUp(ctx); err != nil {
