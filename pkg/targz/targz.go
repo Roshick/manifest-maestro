@@ -147,33 +147,16 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 			)
 		}
 
-		filePath := fileSystem.Join(targetPath, header.Name)
-		if filePath != targetPath &&
-			!strings.HasPrefix(filePath, strings.TrimSuffix(targetPath, fileSystem.Separator)+fileSystem.Separator) {
-			return fmt.Errorf(
-				"failed to extract file '%s': path escapes target directory '%s'",
-				header.Name,
-				targetPath,
-			)
+		filePath, innerErr := joinedTargetPath(fileSystem, targetPath, header.Name)
+		if innerErr != nil {
+			return innerErr
 		}
 		switch header.Typeflag {
 		case tar.TypeDir:
 			continue
 		case tar.TypeReg:
-			if header.Size > maxMemberSize {
-				return fmt.Errorf(
-					"failed to extract file '%s': decompressed size %d exceeds per-file limit %d",
-					header.Name, header.Size, maxMemberSize,
-				)
-			}
-			totalSize += header.Size
-			if totalSize > maxTotalSize {
-				return fmt.Errorf(
-					"failed to extract archive from '%s': total decompressed size %d exceeds limit %d",
-					targetPath, totalSize, maxTotalSize,
-				)
-			}
-			if buf, innerErr = extractRegularFile(fileSystem, tr, header.Size, filePath, buf); innerErr != nil {
+			totalSize, buf, innerErr = admitRegular(fileSystem, tr, header, filePath, targetPath, totalSize, buf)
+			if innerErr != nil {
 				return innerErr
 			}
 		default:
@@ -182,6 +165,54 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 	}
 
 	return nil
+}
+
+// joinedTargetPath joins a tar member name onto the extraction target path and
+// verifies the result stays inside the target directory. It returns the joined
+// path, or an error when the member would escape the target directory
+// (defense in depth against tar-slip).
+func joinedTargetPath(fileSystem *filesystem.FileSystem, targetPath string, name string) (string, error) {
+	filePath := fileSystem.Join(targetPath, name)
+	if filePath != targetPath &&
+		!strings.HasPrefix(filePath, strings.TrimSuffix(targetPath, fileSystem.Separator)+fileSystem.Separator) {
+		return filePath, fmt.Errorf(
+			"failed to extract file '%s': path escapes target directory '%s'",
+			name,
+			targetPath,
+		)
+	}
+	return filePath, nil
+}
+
+// admitRegular checks the per-member and total decompressed size limits for a
+// regular tar entry and writes it to filePath. It returns the updated total
+// decompressed size and the reusable buffer so the caller can keep accounting
+// across entries without duplicating the limit logic.
+func admitRegular(
+	fileSystem *filesystem.FileSystem,
+	tr *tar.Reader,
+	header *tar.Header,
+	filePath string,
+	targetPath string,
+	totalSize int64,
+	buf []byte,
+) (int64, []byte, error) {
+	if header.Size > maxMemberSize {
+		return totalSize, buf, fmt.Errorf(
+			"failed to extract file '%s': decompressed size %d exceeds per-file limit %d",
+			header.Name, header.Size, maxMemberSize,
+		)
+	}
+	totalSize += header.Size
+	if totalSize > maxTotalSize {
+		return totalSize, buf, fmt.Errorf(
+			"failed to extract archive from '%s': total decompressed size %d exceeds limit %d",
+			targetPath, totalSize, maxTotalSize,
+		)
+	}
+	var extractErr error
+	buf, extractErr = extractRegularFile(fileSystem, tr, header.Size, filePath, buf)
+	return totalSize, buf, extractErr
 }
 
 // CheckLimits reads through a gzip-compressed tar archive without extracting
