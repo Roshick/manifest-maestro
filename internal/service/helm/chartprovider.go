@@ -270,6 +270,27 @@ func (p *ChartProvider) loadChart(
 	fileSystem *filesystem.FileSystem,
 	targetPath string,
 ) (*chart.Chart, error) {
+	rules, err := parseHelmIgnore(ctx, fileSystem, targetPath)
+	if err != nil {
+		return nil, err
+	}
+
+	files, err := collectChartFiles(fileSystem, targetPath, rules)
+	if err != nil {
+		return nil, err
+	}
+
+	return loader.LoadFiles(files)
+}
+
+// parseHelmIgnore parses the chart's .helmignore file, falling back to
+// helm's default ignore rules when no ignore file exists. The default
+// rules are always added on top of an explicit ignore file.
+func parseHelmIgnore(
+	ctx context.Context,
+	fileSystem *filesystem.FileSystem,
+	targetPath string,
+) (*ignore.Rules, error) {
 	rules := ignore.Empty()
 	ignoreFilePath := fileSystem.Join(targetPath, ignore.HelmIgnore)
 	if fileSystem.Exists(ignoreFilePath) {
@@ -289,6 +310,16 @@ func (p *ChartProvider) loadChart(
 	}
 	rules.AddDefaults()
 
+	return rules, nil
+}
+
+// collectChartFiles walks the chart directory and reads every regular,
+// non-ignored file into memory, ready to be handed to helm's chart loader.
+func collectChartFiles(
+	fileSystem *filesystem.FileSystem,
+	targetPath string,
+	rules *ignore.Rules,
+) ([]*archive.BufferedFile, error) {
 	files := make([]*archive.BufferedFile, 0)
 	walk := func(filePath string, fileInfo fs.FileInfo, err error) error {
 		if err != nil {
@@ -326,5 +357,5 @@ func (p *ChartProvider) loadChart(
 		return nil, err
 	}
 
-	return loader.LoadFiles(files)
+	return files, nil
 }
