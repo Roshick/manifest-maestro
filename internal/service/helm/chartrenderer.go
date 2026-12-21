@@ -84,15 +84,11 @@ func (r *ChartRenderer) render(
 
 	var mergedValues map[string]any
 	if values, ok := renderValues.AsMap()["Values"]; ok {
-		if typedValues, innerOk := values.(common.Values); innerOk {
-			valuesCopy, innerErr := copystructure.Copy(typedValues)
-			if innerErr != nil {
-				return nil, nil, fmt.Errorf("failed to copy values: %w", innerErr)
-			}
-			if copiedValues, copyOk := valuesCopy.(common.Values); copyOk {
-				mergedValues = copiedValues.AsMap()
-			}
+		copiedValues, copyErr := copyMergedValues(values)
+		if copyErr != nil {
+			return nil, nil, copyErr
 		}
+		mergedValues = copiedValues
 	}
 	metadata := &openapi.HelmRenderMetadata{
 		ReleaseName:   options.Name,
@@ -159,4 +155,24 @@ func (r *ChartRenderer) render(
 	}
 
 	return parsedManifests, metadata, nil
+}
+
+// copyMergedValues deep-copies the "Values" entry of the render values so the
+// rendered manifests cannot alias the caller's merged values. It returns nil
+// when the value is not a common.Values or the copy does not round-trip back
+// to one, mirroring the previous tolerant behaviour.
+func copyMergedValues(values any) (map[string]any, error) {
+	typedValues, ok := values.(common.Values)
+	if !ok {
+		return nil, nil
+	}
+	valuesCopy, err := copystructure.Copy(typedValues)
+	if err != nil {
+		return nil, fmt.Errorf("failed to copy values: %w", err)
+	}
+	copiedValues, ok := valuesCopy.(common.Values)
+	if !ok {
+		return nil, nil
+	}
+	return copiedValues.AsMap(), nil
 }
