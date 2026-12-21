@@ -141,27 +141,21 @@ func (p *ChartProvider) buildChart(
 			return nil, innerErr
 		}
 
+		// Resolve the single local candidate for this dependency: an explicit
+		// file:// repository path, a packaged chart tarball, or an extracted
+		// chart directory. An empty candidatePath means no local candidate
+		// exists, so the dependency is fetched remotely.
+		var candidatePath string
 		if localPath, isFile := strings.CutPrefix(dependency.Repository, "file://"); isFile {
-			path := fileSystem.Join(targetPath, localPath)
-			dependencyChart, innerErr := p.loadChart(ctx, fileSystem, path)
-			if innerErr != nil {
-				return nil, innerErr
-			}
-			if dependencyChart.Metadata.Version == dependency.Version {
-				resolvedDeps[i] = dependencyChart
-				continue
-			}
-		} else if path := fileSystem.Join(chartsPath, fmt.Sprintf("%s-%s.tgz", dependency.Name, dependency.Version)); fileSystem.Exists(path) {
-			dependencyChart, innerErr := p.loadChart(ctx, fileSystem, path)
-			if innerErr != nil {
-				return nil, innerErr
-			}
-			if dependencyChart.Metadata.Version == dependency.Version {
-				resolvedDeps[i] = dependencyChart
-				continue
-			}
-		} else if path = fileSystem.Join(chartsPath, dependency.Name); fileSystem.Exists(path) {
-			dependencyChart, innerErr := p.loadChart(ctx, fileSystem, path)
+			candidatePath = fileSystem.Join(targetPath, localPath)
+		} else if tarball := fileSystem.Join(chartsPath, fmt.Sprintf("%s-%s.tgz", dependency.Name, dependency.Version)); fileSystem.Exists(tarball) {
+			candidatePath = tarball
+		} else if chartDir := fileSystem.Join(chartsPath, dependency.Name); fileSystem.Exists(chartDir) {
+			candidatePath = chartDir
+		}
+
+		if candidatePath != "" {
+			dependencyChart, innerErr := p.loadChart(ctx, fileSystem, candidatePath)
 			if innerErr != nil {
 				return nil, innerErr
 			}
