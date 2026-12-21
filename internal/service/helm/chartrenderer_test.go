@@ -109,6 +109,23 @@ func TestChartRenderer_Render_ConcurrentRenders_AreIsolated(t *testing.T) {
 	}
 }
 
+func TestCopyMergedValues_DeepCopiesValues(t *testing.T) {
+	original := common.Values{
+		"replicas": 1,
+		"nested":   common.Values{"message": "hello"},
+	}
+
+	copied, err := copyMergedValues(original)
+	require.NoError(t, err)
+	assert.Equal(t,
+		map[string]any{"replicas": 1, "nested": common.Values{"message": "hello"}},
+		copied,
+	)
+
+	original["replicas"] = 2
+	assert.Equal(t, 1, copied["replicas"], "copied values must not alias the originals")
+}
+
 func quoteInt(i int) string {
 	digits := ""
 	if i == 0 {

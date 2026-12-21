@@ -83,7 +83,7 @@ func (r *ChartRenderer) render(
 	}
 
 	var mergedValues map[string]any
-	if values, ok := renderValues.AsMap()["Values"]; ok {
+	if values, ok := renderValues.AsMap()["Values"].(common.Values); ok {
 		copiedValues, copyErr := copyMergedValues(values)
 		if copyErr != nil {
 			return nil, nil, copyErr
@@ -157,22 +157,16 @@ func (r *ChartRenderer) render(
 	return parsedManifests, metadata, nil
 }
 
-// copyMergedValues deep-copies the "Values" entry of the render values so the
-// rendered manifests cannot alias the caller's merged values. It returns nil
-// when the value is not a common.Values or the copy does not round-trip back
-// to one, mirroring the previous tolerant behaviour.
-func copyMergedValues(values any) (map[string]any, error) {
-	typedValues, ok := values.(common.Values)
-	if !ok {
-		return nil, nil
-	}
-	valuesCopy, err := copystructure.Copy(typedValues)
+// copyMergedValues deep-copies the given values so the rendered manifests
+// cannot alias the caller's merged values.
+func copyMergedValues(values common.Values) (map[string]any, error) {
+	valuesCopy, err := copystructure.Copy(values)
 	if err != nil {
 		return nil, fmt.Errorf("failed to copy values: %w", err)
 	}
 	copiedValues, ok := valuesCopy.(common.Values)
 	if !ok {
-		return nil, nil
+		return nil, fmt.Errorf("copied values are of unexpected type %T", valuesCopy)
 	}
 	return copiedValues.AsMap(), nil
 }
