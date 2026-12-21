@@ -9,10 +9,6 @@ type RepositoryNotFoundError struct {
 	repositoryURL string
 }
 
-func (e *RepositoryNotFoundError) Error() string {
-	return fmt.Sprintf("helm repository '%s' does not exist", e.repositoryURL)
-}
-
 func NewRepositoryNotFoundError(repositoryURL string) *RepositoryNotFoundError {
 	return &RepositoryNotFoundError{
 		repositoryURL: repositoryURL,
@@ -25,12 +21,12 @@ func NewRepositoryNotFoundError2(repositoryURL url.URL) *RepositoryNotFoundError
 	}
 }
 
-type RepositoryChartNotFoundError struct {
-	chartURL string
+func (e *RepositoryNotFoundError) Error() string {
+	return fmt.Sprintf("helm repository '%s' does not exist", e.repositoryURL)
 }
 
-func (e *RepositoryChartNotFoundError) Error() string {
-	return fmt.Sprintf("helm chart '%s' does not exist", e.chartURL)
+type RepositoryChartNotFoundError struct {
+	chartURL string
 }
 
 func NewRepositoryChartNotFoundError(
@@ -49,13 +45,13 @@ func NewRepositoryChartNotFoundError2(chartURL url.URL) *RepositoryChartNotFound
 	}
 }
 
+func (e *RepositoryChartNotFoundError) Error() string {
+	return fmt.Sprintf("helm chart '%s' does not exist", e.chartURL)
+}
+
 type MissingProviderError struct {
 	host   string
 	scheme string
-}
-
-func (e *MissingProviderError) Error() string {
-	return fmt.Sprintf("missing provider for '%s' with scheme '%s'", e.host, e.scheme)
 }
 
 func NewMissingProviderError(
@@ -65,4 +61,8 @@ func NewMissingProviderError(
 		host:   chartURL.Host,
 		scheme: chartURL.Scheme,
 	}
+}
+
+func (e *MissingProviderError) Error() string {
+	return fmt.Sprintf("missing provider for '%s' with scheme '%s'", e.host, e.scheme)
 }

@@ -9,16 +9,16 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
+type ProfilerController struct {
+	authFns []auth.AuthorizationFn
+}
+
 // NewProfilerController creates the controller for the profiler, which is only accessible with valid
 // credentials. Without authFns, all requests are rejected.
 func NewProfilerController(authFns []auth.AuthorizationFn) *ProfilerController {
 	return &ProfilerController{
 		authFns: authFns,
 	}
-}
-
-type ProfilerController struct {
-	authFns []auth.AuthorizationFn
 }
 
 func (c *ProfilerController) WireUp(_ context.Context, r chi.Router) {
