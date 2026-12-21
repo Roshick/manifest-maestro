@@ -126,9 +126,7 @@ func (a *Application) Create(ctx context.Context) error {
 	if err := a.createGit(ctx); err != nil {
 		return fmt.Errorf("failed to set up git: %w", err)
 	}
-	if err := a.createHelmRemote(ctx); err != nil {
-		return fmt.Errorf("failed to set up helm-remote: %w", err)
-	}
+	a.createHelmRemote(ctx)
 
 	// services (business logic)
 	if err := a.createGitRepositoryCache(ctx); err != nil {
@@ -140,18 +138,10 @@ func (a *Application) Create(ctx context.Context) error {
 	if err := a.createHelmChartCache(ctx); err != nil {
 		return fmt.Errorf("failed to set up helm chart cache: %w", err)
 	}
-	if err := a.createHelmChartProvider(ctx); err != nil {
-		return fmt.Errorf("failed to set up helm chart provider: %w", err)
-	}
-	if err := a.createHelmChartRenderer(ctx); err != nil {
-		return fmt.Errorf("failed to set up helm chart renderer: %w", err)
-	}
-	if err := a.createKustomizationProvider(ctx); err != nil {
-		return fmt.Errorf("failed to set up kustomization provider: %w", err)
-	}
-	if err := a.createKustomizationRenderer(ctx); err != nil {
-		return fmt.Errorf("failed to set up kustomization renderer: %w", err)
-	}
+	a.createHelmChartProvider(ctx)
+	a.createHelmChartRenderer(ctx)
+	a.createKustomizationProvider(ctx)
+	a.createKustomizationRenderer(ctx)
 
 	// web stack
 	a.setupAuthorization(ctx)
@@ -310,11 +300,10 @@ func (a *Application) createGit(_ context.Context) error {
 	return nil
 }
 
-func (a *Application) createHelmRemote(_ context.Context) error {
+func (a *Application) createHelmRemote(_ context.Context) {
 	if a.HelmRemote == nil {
 		a.HelmRemote = helmremote.New(a.ApplicationCfg.HelmHostProviders)
 	}
-	return nil
 }
 
 func (a *Application) createGitRepositoryCache(_ context.Context) error {
@@ -354,33 +343,29 @@ func (a *Application) createHelmChartCache(_ context.Context) error {
 	return nil
 }
 
-func (a *Application) createHelmChartProvider(_ context.Context) error {
+func (a *Application) createHelmChartProvider(_ context.Context) {
 	if a.HelmChartProvider == nil {
 		a.HelmChartProvider = helm.NewChartProvider(a.HelmChartCache, a.GitRepositoryCache)
 	}
-	return nil
 }
 
-func (a *Application) createHelmChartRenderer(_ context.Context) error {
+func (a *Application) createHelmChartRenderer(_ context.Context) {
 	if a.HelmChartRenderer == nil {
 		apiVersions := a.ApplicationCfg.HelmDefaultKubernetesAPIVersions
 		a.HelmChartRenderer = helm.NewChartRenderer(apiVersions)
 	}
-	return nil
 }
 
-func (a *Application) createKustomizationProvider(_ context.Context) error {
+func (a *Application) createKustomizationProvider(_ context.Context) {
 	if a.KustomizationProvider == nil {
 		a.KustomizationProvider = kustomize.NewKustomizationProvider(a.GitRepositoryCache)
 	}
-	return nil
 }
 
-func (a *Application) createKustomizationRenderer(_ context.Context) error {
+func (a *Application) createKustomizationRenderer(_ context.Context) {
 	if a.KustomizationRenderer == nil {
 		a.KustomizationRenderer = kustomize.NewKustomizationRenderer()
 	}
-	return nil
 }
 
 func (a *Application) createHealthController(_ context.Context) {
