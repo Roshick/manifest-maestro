@@ -335,41 +335,59 @@ func compressBillyDir(ctx context.Context, billyFS billy.Filesystem, tw *tar.Wri
 	}
 
 	for _, file := range files {
-		filePath := currentPath
-		if filePath == "" {
-			filePath = file.Name()
-		} else {
-			filePath = filePath + "/" + file.Name()
-		}
-
+		filePath := joinBillyPath(currentPath, file.Name())
 		if file.IsDir() {
 			if innerErr := compressBillyDir(ctx, billyFS, tw, filePath); innerErr != nil {
 				return innerErr
 			}
 			continue
 		}
+		if innerErr := compressBillyFile(ctx, billyFS, tw, filePath, file); innerErr != nil {
+			return innerErr
+		}
+	}
+	return nil
+}
 
-		header, innerErr := tar.FileInfoHeader(file, file.Name())
-		if innerErr != nil {
-			return innerErr
-		}
-		header.Name = filePath
+// joinBillyPath joins a child entry name onto the current directory path with
+// billy's slash separator; an empty current path yields the bare entry name.
+func joinBillyPath(currentPath string, name string) string {
+	if currentPath == "" {
+		return name
+	}
+	return currentPath + "/" + name
+}
 
-		if innerErr = tw.WriteHeader(header); innerErr != nil {
-			return innerErr
-		}
+// compressBillyFile writes a single regular file from a billy filesystem into
+// the tar writer: it builds the tar header, writes it, copies the file contents
+// and closes the source, logging (but not failing) a close error.
+func compressBillyFile(
+	ctx context.Context,
+	billyFS billy.Filesystem,
+	tw *tar.Writer,
+	filePath string,
+	fileInfo fs.FileInfo,
+) error {
+	header, err := tar.FileInfoHeader(fileInfo, fileInfo.Name())
+	if err != nil {
+		return err
+	}
+	header.Name = filePath
 
-		src, innerErr := billyFS.Open(filePath)
-		if innerErr != nil {
-			return innerErr
-		}
-		if _, innerErr = io.Copy(tw, src); innerErr != nil {
-			_ = src.Close()
-			return innerErr
-		}
-		if innerErr = src.Close(); innerErr != nil {
-			aulogging.Logger.Ctx(ctx).Warn().WithErr(innerErr).Printf("failed to close '%s'", filePath)
-		}
+	if err = tw.WriteHeader(header); err != nil {
+		return err
+	}
+
+	src, err := billyFS.Open(filePath)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(tw, src); err != nil {
+		_ = src.Close()
+		return err
+	}
+	if err = src.Close(); err != nil {
+		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to close '%s'", filePath)
 	}
 	return nil
 }
