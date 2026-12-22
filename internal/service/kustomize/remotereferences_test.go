@@ -11,6 +11,7 @@ import (
 )
 
 func TestKustomizationRenderer_Render_RejectsRemoteReferences(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
@@ -52,6 +53,7 @@ func TestKustomizationRenderer_Render_RejectsRemoteReferences(t *testing.T) {
 }
 
 func TestKustomizationRenderer_Render_AllowsURLsInNonPathFields(t *testing.T) {
+	t.Parallel()
 	kustomization := newTestKustomization(t, map[string]string{
 		"kustomization.yaml": `commonAnnotations:
   link: https://example.com

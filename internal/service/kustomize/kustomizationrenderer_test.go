@@ -29,6 +29,7 @@ func newTestKustomization(t *testing.T, files map[string]string) *Kustomization 
 }
 
 func TestKustomizationRenderer_Render_NilParameters(t *testing.T) {
+	t.Parallel()
 	kustomization := newTestKustomization(t, map[string]string{
 		"kustomization.yaml": `resources:
   - deployment.yaml
@@ -48,6 +49,7 @@ metadata:
 }
 
 func TestKustomizationRenderer_Render_WithManifestInjection(t *testing.T) {
+	t.Parallel()
 	kustomization := newTestKustomization(t, map[string]string{
 		"kustomization.yaml": `resources:
   - deployment.yaml
@@ -91,6 +93,7 @@ metadata:
 }
 
 func TestKustomizationRenderer_Render_EmptyInjectionFileName(t *testing.T) {
+	t.Parallel()
 	kustomization := newTestKustomization(t, map[string]string{
 		"kustomization.yaml": "resources: []\n",
 	})
@@ -111,6 +114,7 @@ func TestKustomizationRenderer_Render_EmptyInjectionFileName(t *testing.T) {
 }
 
 func TestKustomizationRenderer_Render_InjectionFileNameWithSeparator(t *testing.T) {
+	t.Parallel()
 	kustomization := newTestKustomization(t, map[string]string{
 		"kustomization.yaml": "resources: []\n",
 	})
@@ -128,6 +132,7 @@ func TestKustomizationRenderer_Render_InjectionFileNameWithSeparator(t *testing.
 }
 
 func TestKustomizationRenderer_Render_MissingKustomizationFile(t *testing.T) {
+	t.Parallel()
 	kustomization := newTestKustomization(t, map[string]string{})
 
 	renderer := NewKustomizationRenderer()
@@ -142,6 +147,7 @@ func TestKustomizationRenderer_Render_MissingKustomizationFile(t *testing.T) {
 // commonly treat differently (anchors, merge keys, numbers, booleans, timestamps, nulls, quoted scalars).
 // Integers beyond float64 precision are kept exactly.
 func TestKustomizationRenderer_Render_ValueTypes(t *testing.T) {
+	t.Parallel()
 	kustomization := newTestKustomization(t, map[string]string{
 		"kustomization.yaml": `resources:
   - configmap.yaml
@@ -267,6 +273,7 @@ func renderManifestsJSON(t *testing.T, renderer *KustomizationRenderer, kustomiz
 }
 
 func TestKustomizationRenderer_SharedRenderer_ConcurrentRenders(t *testing.T) {
+	t.Parallel()
 	// All goroutines share ONE renderer (and therefore one kustomizer), but each
 	// gets its own kustomization with its own filesystem, mirroring production where
 	// every request extracts its own files. Run with -race.
@@ -311,6 +318,7 @@ func TestKustomizationRenderer_SharedRenderer_ConcurrentRenders(t *testing.T) {
 }
 
 func TestKustomizationRenderer_SharedRenderer_DoesNotLeakStateBetweenRenders(t *testing.T) {
+	t.Parallel()
 	// Render A and B alternately through the SAME renderer: every render must start
 	// from a clean state, so results must be identical regardless of order and equal
 	// to what a fresh renderer produces.
