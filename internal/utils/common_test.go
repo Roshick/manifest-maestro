@@ -9,6 +9,7 @@ import (
 )
 
 func TestDefaultIfNil(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "default", utils.DefaultIfNil(nil, "default"))
 	assert.Equal(t, "value", utils.DefaultIfNil(new("value"), "default"))
 	// zero value is kept, only nil falls back to the default
@@ -17,6 +18,7 @@ func TestDefaultIfNil(t *testing.T) {
 }
 
 func TestDefaultIfEmpty(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "default", utils.DefaultIfEmpty(nil, "default"))
 	assert.Equal(t, "default", utils.DefaultIfEmpty(new(""), "default"))
 	assert.Equal(t, "value", utils.DefaultIfEmpty(new("value"), "default"))
@@ -25,6 +27,7 @@ func TestDefaultIfEmpty(t *testing.T) {
 }
 
 func TestIsEmpty(t *testing.T) {
+	t.Parallel()
 	assert.True(t, utils.IsEmpty[string](nil))
 	assert.True(t, utils.IsEmpty(new("")))
 	assert.False(t, utils.IsEmpty(new("value")))

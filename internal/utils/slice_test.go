@@ -9,6 +9,7 @@ import (
 )
 
 func TestUnique(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		values   []string
@@ -38,16 +39,19 @@ func TestUnique(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tt.expected, utils.Unique(tt.values))
 		})
 	}
 }
 
 func TestUnique_Ints(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, []int{3, 1, 2}, utils.Unique([]int{3, 1, 3, 2, 1}))
 }
 
 func TestIndicatorMap(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, map[string]bool{"a": true, "b": true}, utils.IndicatorMap([]string{"a", "b", "a"}))
 	assert.Equal(t, map[int]bool{}, utils.IndicatorMap([]int{}))
 }

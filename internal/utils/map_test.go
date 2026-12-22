@@ -9,6 +9,7 @@ import (
 )
 
 func TestDeepMerge(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		a        map[string]any
@@ -67,12 +68,14 @@ func TestDeepMerge(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tt.expected, utils.DeepMerge(tt.a, tt.b))
 		})
 	}
 }
 
 func TestDeepMerge_DoesNotMutateInputs(t *testing.T) {
+	t.Parallel()
 	a := map[string]any{"key": "a"}
 	b := map[string]any{"key": "b"}
 
