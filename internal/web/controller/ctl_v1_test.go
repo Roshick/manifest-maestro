@@ -32,6 +32,7 @@ func doRequest(r http.Handler, path string, body []byte, username string, passwo
 }
 
 func TestV1Controller_RequiresBasicAuth(t *testing.T) {
+	t.Parallel()
 	r := newTestRouter(
 		t,
 		[]auth.AuthorizationFn{
@@ -46,6 +47,7 @@ func TestV1Controller_RequiresBasicAuth(t *testing.T) {
 }
 
 func TestV1Controller_RejectsAllRequestsWithoutAuthFns(t *testing.T) {
+	t.Parallel()
 	r := newTestRouter(t, nil)
 	path := "/rest/api/v1/helm/actions/render-chart"
 
@@ -54,6 +56,7 @@ func TestV1Controller_RejectsAllRequestsWithoutAuthFns(t *testing.T) {
 }
 
 func TestV1Controller_RejectsOversizedBodies(t *testing.T) {
+	t.Parallel()
 	r := newTestRouter(
 		t,
 		[]auth.AuthorizationFn{
@@ -71,6 +74,7 @@ func TestV1Controller_RejectsOversizedBodies(t *testing.T) {
 }
 
 func TestV1Controller_ListChartVersionsIsNotRouted(t *testing.T) {
+	t.Parallel()
 	r := newTestRouter(
 		t,
 		[]auth.AuthorizationFn{
@@ -89,6 +93,7 @@ func TestV1Controller_ListChartVersionsIsNotRouted(t *testing.T) {
 }
 
 func TestProfilerController_RequiresAuth(t *testing.T) {
+	t.Parallel()
 	for desc, authFns := range map[string][]auth.AuthorizationFn{
 		"disabled":   nil,
 		"configured": {auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{Username: "user", Password: "secret"})},

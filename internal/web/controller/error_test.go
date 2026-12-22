@@ -26,6 +26,7 @@ func renderErrorResponse(t *testing.T, err error) (int, map[string]any) {
 }
 
 func TestHandleErrorWrapped_ReflectedError(t *testing.T) {
+	t.Parallel()
 	err := &config.RedirectPolicyError{Reason: "refusing redirect from a to b"}
 	status, body := renderErrorResponse(t, err)
 	require.Equal(t, http.StatusBadRequest, status)
@@ -34,6 +35,7 @@ func TestHandleErrorWrapped_ReflectedError(t *testing.T) {
 }
 
 func TestHandleErrorWrapped_NonReflectedError(t *testing.T) {
+	t.Parallel()
 	err := helm.NewChartBuildError(errors.New("resolved path /etc/secret is unreadable"))
 	status, body := renderErrorResponse(t, err)
 	require.Equal(t, http.StatusBadRequest, status)
@@ -42,6 +44,7 @@ func TestHandleErrorWrapped_NonReflectedError(t *testing.T) {
 }
 
 func TestHandleErrorWrapped_UnknownError(t *testing.T) {
+	t.Parallel()
 	status, body := renderErrorResponse(t, errors.New("something went wrong"))
 	require.Equal(t, http.StatusInternalServerError, status)
 	require.Equal(t, "Internal server error", body["title"])
