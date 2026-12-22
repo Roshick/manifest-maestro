@@ -241,8 +241,9 @@ func TestChartProvider_GetHelmChart_MultipleDependencies(t *testing.T) {
 // that the remote-dependency path still enforces helm's decompression-bomb
 // protection now that the tarball is decompressed via the shared-budget
 // primitives instead of targz.CheckLimits + loader.LoadArchive.
+//
+//nolint:paralleltest // the test mutates the process-global archive.MaxDecompressedChartSize, which would race with parallel sibling tests
 func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 
 	// Shrink helm's cumulative decompression budget so an ordinary-sized
