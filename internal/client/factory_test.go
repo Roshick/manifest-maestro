@@ -12,6 +12,7 @@ import (
 )
 
 func TestNewHTTPClientDoesNotLeakBasicAuthOnCrossOriginRedirect(t *testing.T) {
+	t.Parallel()
 	var leaked atomic.Int32
 	foreign := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
