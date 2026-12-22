@@ -24,6 +24,7 @@ func TestObtainValuesFromEnv_RequiresGitHubAppConfig(t *testing.T) {
 	t.Setenv("AUTH_BASIC_USERNAME", "user")
 	t.Setenv("AUTH_BASIC_PASSWORD", "secret")
 
+	//nolint:paralleltest // t.Setenv forbids t.Parallel, so these env-mutating subtests must stay sequential.
 	t.Run("missing GitHub config", func(t *testing.T) {
 		cfg := config.NewApplicationConfig()
 		err := cfg.ObtainValuesFromEnv()
