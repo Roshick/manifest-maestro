@@ -94,19 +94,50 @@ func compressFileEntry(
 	return nil
 }
 
-// Limits applied while extracting an archive to bound the memory a single
-// (possibly compressed) archive can expand into.
-// They are vars rather than consts so tests can lower them cheaply.
-var (
-	// maxMemberCount caps the number of entries in a single archive.
-	maxMemberCount = 10000
-	// maxMemberSize caps the decompressed size of a single archive entry.
-	maxMemberSize int64 = 32 << 20 // 32 MiB
-	// maxTotalSize caps the total decompressed size of a single archive.
-	maxTotalSize int64 = 256 << 20 // 256 MiB
+const (
+	// defaultMaxMemberCount caps the number of entries in a single archive.
+	defaultMaxMemberCount = 10000
+	// defaultMaxMemberSize caps the decompressed size of a single entry.
+	defaultMaxMemberSize = 32 << 20 // 32 MiB
+	// defaultMaxTotalSize caps the total decompressed size of an archive.
+	defaultMaxTotalSize = 256 << 20 // 256 MiB
 )
 
+// Limits applied while extracting an archive to bound the memory a single
+// (possibly compressed) archive can expand into.
+type Limits struct {
+	// MaxMemberCount caps the number of entries in a single archive.
+	MaxMemberCount int
+	// MaxMemberSize caps the decompressed size of a single archive entry.
+	MaxMemberSize int64
+	// MaxTotalSize caps the total decompressed size of a single archive.
+	MaxTotalSize int64
+}
+
+// DefaultLimits returns the limits Extract and CheckLimits enforce.
+func DefaultLimits() Limits {
+	return Limits{
+		MaxMemberCount: defaultMaxMemberCount,
+		MaxMemberSize:  defaultMaxMemberSize,
+		MaxTotalSize:   defaultMaxTotalSize,
+	}
+}
+
+// Extract extracts a gzip-compressed tar archive from sourceReader into
+// targetPath using DefaultLimits.
 func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReader io.Reader, targetPath string) error {
+	return ExtractWithLimits(ctx, fileSystem, sourceReader, targetPath, DefaultLimits())
+}
+
+// ExtractWithLimits extracts a gzip-compressed tar archive from sourceReader
+// into targetPath, enforcing the given decompression limits.
+func ExtractWithLimits(
+	ctx context.Context,
+	fileSystem *filesystem.FileSystem,
+	sourceReader io.Reader,
+	targetPath string,
+	limits Limits,
+) error {
 	if err := fileSystem.MkdirAll(targetPath); err != nil {
 		return err
 	}
@@ -139,41 +170,26 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 		}
 
 		memberCount++
-		if memberCount > maxMemberCount {
+		if memberCount > limits.MaxMemberCount {
 			return fmt.Errorf(
 				"failed to extract archive from '%s': too many members (limit %d)",
 				targetPath,
-				maxMemberCount,
+				limits.MaxMemberCount,
 			)
 		}
 
-		filePath := fileSystem.Join(targetPath, header.Name)
-		if filePath != targetPath &&
-			!strings.HasPrefix(filePath, strings.TrimSuffix(targetPath, fileSystem.Separator)+fileSystem.Separator) {
-			return fmt.Errorf(
-				"failed to extract file '%s': path escapes target directory '%s'",
-				header.Name,
-				targetPath,
-			)
+		filePath, innerErr := joinedTargetPath(fileSystem, targetPath, header.Name)
+		if innerErr != nil {
+			return innerErr
 		}
 		switch header.Typeflag {
 		case tar.TypeDir:
 			continue
 		case tar.TypeReg:
-			if header.Size > maxMemberSize {
-				return fmt.Errorf(
-					"failed to extract file '%s': decompressed size %d exceeds per-file limit %d",
-					header.Name, header.Size, maxMemberSize,
-				)
-			}
-			totalSize += header.Size
-			if totalSize > maxTotalSize {
-				return fmt.Errorf(
-					"failed to extract archive from '%s': total decompressed size %d exceeds limit %d",
-					targetPath, totalSize, maxTotalSize,
-				)
-			}
-			if buf, innerErr = extractRegularFile(fileSystem, tr, header.Size, filePath, buf); innerErr != nil {
+			totalSize, buf, innerErr = admitRegular(
+				fileSystem, tr, header, filePath, targetPath, limits, totalSize, buf,
+			)
+			if innerErr != nil {
 				return innerErr
 			}
 		default:
@@ -184,12 +200,68 @@ func Extract(ctx context.Context, fileSystem *filesystem.FileSystem, sourceReade
 	return nil
 }
 
+// joinedTargetPath joins a tar member name onto the extraction target path and
+// verifies the result stays inside the target directory. It returns the joined
+// path, or an error when the member would escape the target directory
+// (defense in depth against tar-slip).
+func joinedTargetPath(fileSystem *filesystem.FileSystem, targetPath string, name string) (string, error) {
+	filePath := fileSystem.Join(targetPath, name)
+	if filePath != targetPath &&
+		!strings.HasPrefix(filePath, strings.TrimSuffix(targetPath, fileSystem.Separator)+fileSystem.Separator) {
+		return filePath, fmt.Errorf(
+			"failed to extract file '%s': path escapes target directory '%s'",
+			name,
+			targetPath,
+		)
+	}
+	return filePath, nil
+}
+
+// admitRegular checks the per-member and total decompressed size limits for a
+// regular tar entry and writes it to filePath. It returns the updated total
+// decompressed size and the reusable buffer so the caller can keep accounting
+// across entries without duplicating the limit logic.
+func admitRegular(
+	fileSystem *filesystem.FileSystem,
+	tr *tar.Reader,
+	header *tar.Header,
+	filePath string,
+	targetPath string,
+	limits Limits,
+	totalSize int64,
+	buf []byte,
+) (int64, []byte, error) {
+	if header.Size > limits.MaxMemberSize {
+		return totalSize, buf, fmt.Errorf(
+			"failed to extract file '%s': decompressed size %d exceeds per-file limit %d",
+			header.Name, header.Size, limits.MaxMemberSize,
+		)
+	}
+	totalSize += header.Size
+	if totalSize > limits.MaxTotalSize {
+		return totalSize, buf, fmt.Errorf(
+			"failed to extract archive from '%s': total decompressed size %d exceeds limit %d",
+			targetPath, totalSize, limits.MaxTotalSize,
+		)
+	}
+	var extractErr error
+	buf, extractErr = extractRegularFile(fileSystem, tr, header.Size, filePath, buf)
+	return totalSize, buf, extractErr
+}
+
 // CheckLimits reads through a gzip-compressed tar archive without extracting
 // anything and applies the same member-count, per-member-size and total-size
 // limits as Extract. Callers that hand an archive to another extractor (e.g.
 // helm's loader.LoadArchive) can validate it beforehand so a decompression
 // bomb cannot expand into gigabytes of memory.
 func CheckLimits(ctx context.Context, sourceReader io.Reader) error {
+	return CheckLimitsWith(ctx, sourceReader, DefaultLimits())
+}
+
+// CheckLimitsWith reads through a gzip-compressed tar archive without
+// extracting anything and applies the given member-count, per-member-size and
+// total-size limits.
+func CheckLimitsWith(ctx context.Context, sourceReader io.Reader, limits Limits) error {
 	gzr, err := gzip.NewReader(sourceReader)
 	if err != nil {
 		return err
@@ -213,21 +285,21 @@ func CheckLimits(ctx context.Context, sourceReader io.Reader) error {
 		}
 
 		memberCount++
-		if memberCount > maxMemberCount {
-			return fmt.Errorf("failed to check archive: too many members (limit %d)", maxMemberCount)
+		if memberCount > limits.MaxMemberCount {
+			return fmt.Errorf("failed to check archive: too many members (limit %d)", limits.MaxMemberCount)
 		}
 		if header.Typeflag == tar.TypeReg {
-			if header.Size > maxMemberSize {
+			if header.Size > limits.MaxMemberSize {
 				return fmt.Errorf(
 					"failed to check archive: file '%s' decompressed size %d exceeds per-file limit %d",
-					header.Name, header.Size, maxMemberSize,
+					header.Name, header.Size, limits.MaxMemberSize,
 				)
 			}
 			totalSize += header.Size
-			if totalSize > maxTotalSize {
+			if totalSize > limits.MaxTotalSize {
 				return fmt.Errorf(
 					"failed to check archive: total decompressed size %d exceeds limit %d",
-					totalSize, maxTotalSize,
+					totalSize, limits.MaxTotalSize,
 				)
 			}
 		}
@@ -304,41 +376,59 @@ func compressBillyDir(ctx context.Context, billyFS billy.Filesystem, tw *tar.Wri
 	}
 
 	for _, file := range files {
-		filePath := currentPath
-		if filePath == "" {
-			filePath = file.Name()
-		} else {
-			filePath = filePath + "/" + file.Name()
-		}
-
+		filePath := joinBillyPath(currentPath, file.Name())
 		if file.IsDir() {
 			if innerErr := compressBillyDir(ctx, billyFS, tw, filePath); innerErr != nil {
 				return innerErr
 			}
 			continue
 		}
+		if innerErr := compressBillyFile(ctx, billyFS, tw, filePath, file); innerErr != nil {
+			return innerErr
+		}
+	}
+	return nil
+}
 
-		header, innerErr := tar.FileInfoHeader(file, file.Name())
-		if innerErr != nil {
-			return innerErr
-		}
-		header.Name = filePath
+// joinBillyPath joins a child entry name onto the current directory path with
+// billy's slash separator; an empty current path yields the bare entry name.
+func joinBillyPath(currentPath string, name string) string {
+	if currentPath == "" {
+		return name
+	}
+	return currentPath + "/" + name
+}
 
-		if innerErr = tw.WriteHeader(header); innerErr != nil {
-			return innerErr
-		}
+// compressBillyFile writes a single regular file from a billy filesystem into
+// the tar writer: it builds the tar header, writes it, copies the file contents
+// and closes the source, logging (but not failing) a close error.
+func compressBillyFile(
+	ctx context.Context,
+	billyFS billy.Filesystem,
+	tw *tar.Writer,
+	filePath string,
+	fileInfo fs.FileInfo,
+) error {
+	header, err := tar.FileInfoHeader(fileInfo, fileInfo.Name())
+	if err != nil {
+		return err
+	}
+	header.Name = filePath
 
-		src, innerErr := billyFS.Open(filePath)
-		if innerErr != nil {
-			return innerErr
-		}
-		if _, innerErr = io.Copy(tw, src); innerErr != nil {
-			_ = src.Close()
-			return innerErr
-		}
-		if innerErr = src.Close(); innerErr != nil {
-			aulogging.Logger.Ctx(ctx).Warn().WithErr(innerErr).Printf("failed to close '%s'", filePath)
-		}
+	if err = tw.WriteHeader(header); err != nil {
+		return err
+	}
+
+	src, err := billyFS.Open(filePath)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(tw, src); err != nil {
+		_ = src.Close()
+		return err
+	}
+	if err = src.Close(); err != nil {
+		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to close '%s'", filePath)
 	}
 	return nil
 }
