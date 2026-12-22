@@ -249,6 +249,8 @@ Error sample (chart not found): returns JSON:
 - Helm charts (HTTP): 15m TTL – keyed by `chartURL|digest`
 Mechanism: abstraction from `go-autumn-synchronization` offering in‑memory or Redis (select via `SYNCHRONIZATION_METHOD`). Invalidation: time‑based only (no manual purge API yet). Git commit resolution ensures immutability -> safe longer TTLs.
 
+When Redis is selected, it is connected lazily and every cache call is bounded by a 3s timeout. If Redis is unreachable, slow, or failing, calls transparently fall back to the in‑memory cache (same TTLs) while Redis is retried every 30s – a Redis outage degrades performance but does not fail requests.
+
 ## Helm Value Merging Order
 1. Structured `complexValues`
 2. Value files (merged in provided order; later overrides earlier) – missing files error unless `ignoreMissingValueFiles=true`

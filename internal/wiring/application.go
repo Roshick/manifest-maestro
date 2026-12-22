@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/Roshick/manifest-maestro/internal/client"
+	"github.com/Roshick/manifest-maestro/internal/resilientcache"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/web/controller"
 
@@ -33,6 +34,11 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
 	"github.com/Roshick/manifest-maestro/internal/web"
+)
+
+const (
+	redisOperationTimeout = 3 * time.Second
+	redisCooldown         = 30 * time.Second
 )
 
 type Clock interface {
@@ -421,13 +427,26 @@ func (a *Application) createServer(ctx context.Context) error {
 	return nil
 }
 
+//nolint:unparam // error return kept for a stable constructor signature and future primary-cache errors
 func createCache[T any](a *Application, namespace string) (aucache.Cache[T], error) {
 	synchMethod := a.ApplicationCfg.SynchronizationMethod
 	switch synchMethod {
 	case config.SynchronizationMethodRedis:
 		redisURL := a.ApplicationCfg.SynchronizationRedisURL
 		redisPassword := a.ApplicationCfg.SynchronizationRedisPassword
-		return aucache.NewRedisCache[T](redisURL, redisPassword, namespace)
+		// Wrap the Redis cache so a slow or unreachable Redis degrades to
+		// the in-memory cache instead of failing requests.
+		return resilientcache.NewFallbackCache(
+			namespace,
+			func() (aucache.Cache[T], error) {
+				return aucache.NewRedisCache[T](redisURL, redisPassword, namespace)
+			},
+			aucache.NewMemoryCache[T](),
+			resilientcache.Options{
+				OperationTimeout: redisOperationTimeout,
+				Cooldown:         redisCooldown,
+			},
+		), nil
 	case config.SynchronizationMethodMemory, config.SynchronizationMethodUnknown:
 		// Unknown is unreachable: env parsing rejects invalid values and
 		// falls back to memory synchronization.
