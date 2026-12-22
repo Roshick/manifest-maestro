@@ -10,6 +10,7 @@ import (
 )
 
 func TestRejectsNonGitHubURLsBeforeAuthentication(t *testing.T) {
+	t.Parallel()
 	authCalled := false
 	g, err := New(func(_ context.Context) (transport.AuthMethod, error) {
 		authCalled = true
@@ -32,6 +33,7 @@ func TestRejectsNonGitHubURLsBeforeAuthentication(t *testing.T) {
 }
 
 func TestIsCommitHashRequiresExactHash(t *testing.T) {
+	t.Parallel()
 	g, err := New(nil)
 	require.NoError(t, err)
 
@@ -41,6 +43,7 @@ func TestIsCommitHashRequiresExactHash(t *testing.T) {
 }
 
 func TestCloneCommitRejectsNonHashReference(t *testing.T) {
+	t.Parallel()
 	g, err := New(nil, WithURLResolver(func(repositoryURL string) (string, error) { return repositoryURL, nil }))
 	require.NoError(t, err)
 
