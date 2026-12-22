@@ -11,6 +11,7 @@ import (
 )
 
 func TestChartBuildError_Unwrap(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("underlying build failure")
 	err := helm.NewChartBuildError(cause)
 
@@ -21,6 +22,7 @@ func TestChartBuildError_Unwrap(t *testing.T) {
 }
 
 func TestChartRenderError_Unwrap(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("underlying render failure")
 	err := helm.NewChartRenderError(cause)
 
@@ -31,6 +33,7 @@ func TestChartRenderError_Unwrap(t *testing.T) {
 }
 
 func TestChartReferenceInvalidError(t *testing.T) {
+	t.Parallel()
 	err := helm.NewChartReferenceInvalidError()
 	assert.NotEmpty(t, err.Error())
 }

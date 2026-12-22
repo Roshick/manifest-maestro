@@ -51,6 +51,7 @@ func setupChartProvider(t *testing.T) (*helm.ChartProvider, *helmremotemock.Char
 }
 
 func TestChartProvider_GetHelmChart_InvalidReference(t *testing.T) {
+	t.Parallel()
 	provider, _, _ := setupChartProvider(t)
 
 	_, err := provider.GetHelmChart(context.Background(), openapi.HelmChartReference{})
@@ -59,6 +60,7 @@ func TestChartProvider_GetHelmChart_InvalidReference(t *testing.T) {
 }
 
 func TestChartProvider_GetHelmChart_GitReference_NoDependencies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	tmpDir := t.TempDir()
@@ -100,6 +102,7 @@ func TestChartProvider_GetHelmChart_GitReference_NoDependencies(t *testing.T) {
 }
 
 func TestChartProvider_GetHelmChart_HelmRepoReference_NoDependencies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	tarball := createChartTarball(t, "mychart", "1.0.0", nil)
@@ -136,6 +139,7 @@ func TestChartProvider_GetHelmChart_HelmRepoReference_NoDependencies(t *testing.
 }
 
 func TestChartProvider_GetHelmChart_WithDependencies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	depTarball := createChartTarball(t, "dep-chart", "2.0.0", nil)
@@ -178,6 +182,7 @@ func TestChartProvider_GetHelmChart_WithDependencies(t *testing.T) {
 }
 
 func TestChartProvider_GetHelmChart_MultipleDependencies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	dep1Tarball := createChartTarball(t, "dep1", "1.0.0", nil)
@@ -237,6 +242,7 @@ func TestChartProvider_GetHelmChart_MultipleDependencies(t *testing.T) {
 // protection now that the tarball is decompressed via the shared-budget
 // primitives instead of targz.CheckLimits + loader.LoadArchive.
 func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Shrink helm's cumulative decompression budget so an ordinary-sized
@@ -282,6 +288,7 @@ func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *test
 // but every request must get a freshly parsed chart whose values are not
 // shared with any earlier request.
 func TestChartProvider_GetHelmChart_RepeatedCalls_DoNotShareParsedState(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	depTarball := createChartTarball(t, "dep-chart", "2.0.0", nil)
