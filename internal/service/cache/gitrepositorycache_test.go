@@ -20,6 +20,7 @@ import (
 )
 
 func TestGitRepositoryCache_RetrieveRepository_CacheMiss(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
@@ -40,6 +41,7 @@ func TestGitRepositoryCache_RetrieveRepository_CacheMiss(t *testing.T) {
 }
 
 func TestGitRepositoryCache_RetrieveRepository_CacheHit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
@@ -68,12 +70,14 @@ func TestGitRepositoryCache_RetrieveRepository_CacheHit(t *testing.T) {
 }
 
 func TestGitRepositoryCacheUsesInjectedReferenceCache(t *testing.T) {
+	t.Parallel()
 	const repositoryURL = "https://example.com/repo.git"
 	const ref = "refs/heads/main"
 	const commitHash = "abc123commithashthatisfortycharactersss"
 	ctx := context.Background()
 
 	t.Run("hit", func(t *testing.T) {
+		t.Parallel()
 		refCache := cachemock.New[string]()
 		tarballCache := cachemock.New[[]byte]()
 		require.NoError(t, refCache.Set(ctx, repositoryURL+"|"+ref, commitHash, 0))
@@ -91,6 +95,7 @@ func TestGitRepositoryCacheUsesInjectedReferenceCache(t *testing.T) {
 	})
 
 	t.Run("miss stores resolved hash", func(t *testing.T) {
+		t.Parallel()
 		refCache := cachemock.New[string]()
 		tarballCache := cachemock.New[[]byte]()
 		require.NoError(t, tarballCache.Set(ctx, repositoryURL+"|"+commitHash, []byte("cached-tarball"), 0))
@@ -111,6 +116,7 @@ func TestGitRepositoryCacheUsesInjectedReferenceCache(t *testing.T) {
 }
 
 func TestGitRepositoryCache_RetrieveRepository_ToHashCalledOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
@@ -135,6 +141,7 @@ func TestGitRepositoryCache_RetrieveRepository_ToHashCalledOnce(t *testing.T) {
 }
 
 func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_ToHashCallCount(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
@@ -163,6 +170,7 @@ func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_ToHashCallCount(t *te
 }
 
 func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_CacheHit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	gitMock := gitmock.NewMock().
@@ -194,6 +202,7 @@ func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_CacheHit(t *testing.T
 }
 
 func TestGitRepositoryCacheBranchCloneDoesNotCollideWithPinnedRefLookup(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const repositoryURL = "https://example.com/repo.git"
 		const commitHash = "abc123commithashthatisfortycharactersss"
@@ -261,6 +270,7 @@ func TestGitRepositoryCacheBranchCloneDoesNotCollideWithPinnedRefLookup(t *testi
 }
 
 func TestGitRepositoryCacheDeduplicatesConcurrentMisses(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const repositoryURL = "https://example.com/repo.git"
 		const commitHash = "abc123commithashthatisfortycharactersss"
@@ -327,6 +337,7 @@ func TestGitRepositoryCacheDeduplicatesConcurrentMisses(t *testing.T) {
 }
 
 func TestGitRepositoryCacheRefreshesReferenceAfterTTL(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const repositoryURL = "https://example.com/repo.git"
 		const firstHash = "abc123commithashthatisfortycharactersss"

@@ -17,6 +17,7 @@ import (
 )
 
 func TestHelmChartCache_RetrieveChart_InvalidScheme(t *testing.T) {
+	t.Parallel()
 	chartMock := helmremotemock.NewChartMock()
 	indexMock := helmremotemock.NewIndexMock()
 	indexCacheMock := cachemock.New[[]byte]()
@@ -35,6 +36,7 @@ func TestHelmChartCache_RetrieveChart_InvalidScheme(t *testing.T) {
 }
 
 func TestHelmChartCache_RetrieveChart_OCI_CacheMiss(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	chartMock := helmremotemock.NewChartMock()
@@ -58,6 +60,7 @@ func TestHelmChartCache_RetrieveChart_OCI_CacheMiss(t *testing.T) {
 }
 
 func TestHelmChartCache_RetrieveChart_OCI_CacheHit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	chartMock := helmremotemock.NewChartMock()
@@ -90,6 +93,7 @@ func TestHelmChartCache_RetrieveChart_OCI_CacheHit(t *testing.T) {
 }
 
 func TestHelmChartCache_RetrieveChartToFileSystem(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Create a valid tgz from a minimal chart
@@ -118,6 +122,7 @@ func TestHelmChartCache_RetrieveChartToFileSystem(t *testing.T) {
 }
 
 func TestHelmChartCache_RetrieveChart_HTTP_CacheMiss(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	indexMock := helmremotemock.NewIndexMock()
