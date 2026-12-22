@@ -15,7 +15,9 @@ import (
 )
 
 func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
+	t.Parallel()
 	t.Run("fetches content directly and sends configured credentials", func(t *testing.T) {
+		t.Parallel()
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			username, password, ok := r.BasicAuth()
 			assert.True(t, ok)
@@ -32,6 +34,7 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 	})
 
 	t.Run("follows same-host redirects", func(t *testing.T) {
+		t.Parallel()
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/start" {
 				http.Redirect(w, r, "/final", http.StatusFound)
@@ -48,6 +51,7 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 	})
 
 	t.Run("refuses cross-host redirects", func(t *testing.T) {
+		t.Parallel()
 		var evasiveRequests atomic.Int32
 		evasive := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			evasiveRequests.Add(1)
@@ -68,6 +72,7 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 	})
 
 	t.Run("keeps the error contract helmremote string-matches on", func(t *testing.T) {
+		t.Parallel()
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 		}))
@@ -83,6 +88,7 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 	})
 
 	t.Run("gives up after too many redirects", func(t *testing.T) {
+		t.Parallel()
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/loop", http.StatusFound)
 		}))
@@ -94,6 +100,7 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 	})
 
 	t.Run("rejects response bodies larger than the configured limit", func(t *testing.T) {
+		t.Parallel()
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(strings.Repeat("x", 4096)))
 		}))

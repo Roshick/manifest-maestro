@@ -167,6 +167,7 @@ entries:
 }
 
 func TestHelmIndexCacheCoalescesConcurrentMisses(t *testing.T) {
+	t.Parallel()
 	remote := newBlockingHelmRemote(validIndexYAML(), nil)
 	indexCache := newGetOrSetProbe(aucache.NewMemoryCache[[]byte](), helmStampedeRequestCount)
 	helmIndexCache := cache.NewHelmIndexCache(remote, indexCache)
@@ -182,6 +183,7 @@ func TestHelmIndexCacheCoalescesConcurrentMisses(t *testing.T) {
 }
 
 func TestHelmChartCacheCoalescesConcurrentMisses(t *testing.T) {
+	t.Parallel()
 	for _, testCase := range []struct {
 		name          string
 		repositoryURL string
@@ -210,6 +212,7 @@ entries:
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 			remote := newBlockingHelmRemote(testCase.indexData, []byte("chart-data"))
 			indexCache := aucache.NewMemoryCache[[]byte]()
 			if testCase.indexData != nil {

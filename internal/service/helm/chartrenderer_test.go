@@ -33,6 +33,7 @@ func newRenderTestChart() *Chart {
 }
 
 func TestChartRenderer_Render_SimpleChart(t *testing.T) {
+	t.Parallel()
 	renderer := NewChartRenderer([]string{"v1"})
 
 	manifests, metadata, err := renderer.Render(
@@ -63,6 +64,7 @@ func TestChartRenderer_Render_SimpleChart(t *testing.T) {
 // shared package-level engine: rendering the same chart twice must produce
 // identical output, i.e. no template or function state leaks between renders.
 func TestChartRenderer_Render_RepeatedRenders_ProduceSameResult(t *testing.T) {
+	t.Parallel()
 	renderer := NewChartRenderer(nil)
 	helmChart := newRenderTestChart()
 
@@ -78,6 +80,7 @@ func TestChartRenderer_Render_RepeatedRenders_ProduceSameResult(t *testing.T) {
 // shared engine is safe for concurrent use: parallel renders of independently
 // loaded charts must all produce the expected, unmodified result (run with -race).
 func TestChartRenderer_Render_ConcurrentRenders_AreIsolated(t *testing.T) {
+	t.Parallel()
 	renderer := NewChartRenderer(nil)
 
 	const workers = 8
@@ -111,6 +114,7 @@ func TestChartRenderer_Render_ConcurrentRenders_AreIsolated(t *testing.T) {
 }
 
 func TestCopyMergedValues_DeepCopiesValues(t *testing.T) {
+	t.Parallel()
 	original := common.Values{
 		"replicas": 1,
 		"nested":   common.Values{"message": "hello"},

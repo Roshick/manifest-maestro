@@ -9,6 +9,7 @@ import (
 )
 
 func TestNormalizeGitHubRepositoryURL_Valid(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"https://github.com/org/repo":            "https://github.com/org/repo",
 		"https://github.com/org/repo.git":        "https://github.com/org/repo.git",
@@ -28,6 +29,7 @@ func TestNormalizeGitHubRepositoryURL_Valid(t *testing.T) {
 }
 
 func TestNormalizeGitHubRepositoryURL_Invalid(t *testing.T) {
+	t.Parallel()
 	cases := []string{
 		"",
 		"http://github.com/org/repo.git",
@@ -60,6 +62,7 @@ func TestNormalizeGitHubRepositoryURL_Invalid(t *testing.T) {
 }
 
 func TestNormalizeGitHubRepositoryURL_ErrorDoesNotContainURL(t *testing.T) {
+	t.Parallel()
 	_, err := utils.NormalizeGitHubRepositoryURL("https://user:s3cr3t@github.com/org/repo.git")
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "s3cr3t")

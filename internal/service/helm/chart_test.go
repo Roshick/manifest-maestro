@@ -61,6 +61,7 @@ func aliasOf(metadata openapi.HelmChartMetadata) string {
 }
 
 func TestChart_Metadata_SeparatesNameAndAlias(t *testing.T) {
+	t.Parallel()
 	metadata := newAliasTestChart().Metadata()
 
 	assert.Equal(t, "parent", metadata.Name)
@@ -80,6 +81,7 @@ func TestChart_Metadata_SeparatesNameAndAlias(t *testing.T) {
 }
 
 func TestChart_Metadata_AfterProcessingDependencies_KeepsOriginalNames(t *testing.T) {
+	t.Parallel()
 	helmChart := newAliasTestChart()
 
 	require.NoError(t, helmChart.ProcessDependencies(map[string]any{
@@ -102,6 +104,7 @@ func TestChart_Metadata_AfterProcessingDependencies_KeepsOriginalNames(t *testin
 }
 
 func TestChart_MergeValues_LaterValueFilesOverrideEarlierOnes(t *testing.T) {
+	t.Parallel()
 	fs := filesystem.New()
 	targetPath := fs.Join(fs.Root, "chart")
 	require.NoError(t, fs.MkdirAll(targetPath))

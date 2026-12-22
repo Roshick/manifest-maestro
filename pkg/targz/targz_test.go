@@ -19,6 +19,7 @@ import (
 )
 
 func TestCompressAndExtract_Roundtrip(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Create source filesystem with files
@@ -47,6 +48,7 @@ func TestCompressAndExtract_Roundtrip(t *testing.T) {
 }
 
 func TestCompressAndExtract_WithSubPath(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	srcFS := filesystem.New()
@@ -67,6 +69,7 @@ func TestCompressAndExtract_WithSubPath(t *testing.T) {
 }
 
 func TestCompress_NonExistentSource(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	srcFS := filesystem.New()
 
@@ -76,6 +79,7 @@ func TestCompress_NonExistentSource(t *testing.T) {
 }
 
 func TestExtract_EmptyArchive(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dstFS := filesystem.New()
 
@@ -84,6 +88,7 @@ func TestExtract_EmptyArchive(t *testing.T) {
 }
 
 func TestCompressAndExtract_LargerPayload(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	srcFS := filesystem.New()
@@ -141,6 +146,7 @@ func assertFileContent(t *testing.T, fs *filesystem.FileSystem, path string, exp
 }
 
 func TestCompressFromBilly_Roundtrip(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Create a billy memfs with some files
@@ -196,6 +202,7 @@ func createArchive(t *testing.T, entries map[string]string) []byte {
 }
 
 func TestExtract_RejectsPathTraversal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dstFS := filesystem.New()
 
@@ -213,6 +220,7 @@ func TestExtract_RejectsPathTraversal(t *testing.T) {
 }
 
 func TestExtract_RejectsNestedPathTraversal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dstFS := filesystem.New()
 
@@ -227,6 +235,7 @@ func TestExtract_RejectsNestedPathTraversal(t *testing.T) {
 }
 
 func TestExtract_AllowsInternalRelativeSegments(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dstFS := filesystem.New()
 
@@ -242,6 +251,7 @@ func TestExtract_AllowsInternalRelativeSegments(t *testing.T) {
 }
 
 func TestExtract_RejectsUnsupportedFileType(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dstFS := filesystem.New()
 
@@ -263,12 +273,14 @@ func TestExtract_RejectsUnsupportedFileType(t *testing.T) {
 }
 
 func TestExtract_RejectsPathTraversalMembers(t *testing.T) {
+	t.Parallel()
 	for _, memberName := range []string{
 		"../pwned.txt",
 		"chart/../../pwned.txt",
 		"/absolute/pwned.txt",
 	} {
 		t.Run(memberName, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			dstFS := filesystem.New()
 
@@ -295,9 +307,11 @@ func TestExtract_RejectsPathTraversalMembers(t *testing.T) {
 }
 
 func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("member count", func(t *testing.T) {
+		t.Parallel()
 		limits := targz.DefaultLimits()
 		limits.MaxMemberCount = 2
 
@@ -313,6 +327,7 @@ func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
 	})
 
 	t.Run("per-member size", func(t *testing.T) {
+		t.Parallel()
 		limits := targz.DefaultLimits()
 		limits.MaxMemberSize = 16
 
@@ -326,6 +341,7 @@ func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
 	})
 
 	t.Run("total size", func(t *testing.T) {
+		t.Parallel()
 		limits := targz.DefaultLimits()
 		limits.MaxTotalSize = 50
 
@@ -341,9 +357,11 @@ func TestExtract_EnforcesDecompressionLimits(t *testing.T) {
 }
 
 func TestCheckLimits_EnforcesDecompressionLimits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("member size", func(t *testing.T) {
+		t.Parallel()
 		limits := targz.DefaultLimits()
 		limits.MaxMemberSize = 16
 
@@ -356,6 +374,7 @@ func TestCheckLimits_EnforcesDecompressionLimits(t *testing.T) {
 	})
 
 	t.Run("valid archive", func(t *testing.T) {
+		t.Parallel()
 		archive := createArchive(t, map[string]string{
 			"ok.txt": "fine",
 		})

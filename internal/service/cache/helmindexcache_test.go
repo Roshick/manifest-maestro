@@ -52,6 +52,7 @@ func validIndexJSON() []byte {
 }
 
 func TestHelmIndexCache_RetrieveIndex_CacheMiss(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	indexMock := helmremotemock.NewIndexMock()
@@ -75,6 +76,7 @@ func TestHelmIndexCache_RetrieveIndex_CacheMiss(t *testing.T) {
 }
 
 func TestHelmIndexCache_RetrieveIndex_CacheHit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	indexMock := helmremotemock.NewIndexMock()
@@ -102,6 +104,7 @@ func TestHelmIndexCache_RetrieveIndex_CacheHit(t *testing.T) {
 }
 
 func TestHelmIndexCache_RetrieveIndex_CacheHitReparses(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	indexMock := helmremotemock.NewIndexMock()
@@ -128,6 +131,7 @@ func TestHelmIndexCache_RetrieveIndex_CacheHitReparses(t *testing.T) {
 }
 
 func TestHelmIndexCache_ParseIndex_YAML(t *testing.T) {
+	t.Parallel()
 	indexCache := &HelmIndexCache{}
 
 	index, err := indexCache.parseIndex(validIndexYAML())
@@ -143,6 +147,7 @@ func TestHelmIndexCache_ParseIndex_YAML(t *testing.T) {
 }
 
 func TestHelmIndexCache_ParseIndex_JSON(t *testing.T) {
+	t.Parallel()
 	indexCache := &HelmIndexCache{}
 
 	index, err := indexCache.parseIndex(validIndexJSON())
@@ -155,6 +160,7 @@ func TestHelmIndexCache_ParseIndex_JSON(t *testing.T) {
 }
 
 func TestHelmIndexCache_ParseIndex_Empty(t *testing.T) {
+	t.Parallel()
 	indexCache := &HelmIndexCache{}
 
 	_, err := indexCache.parseIndex([]byte{})
@@ -162,6 +168,7 @@ func TestHelmIndexCache_ParseIndex_Empty(t *testing.T) {
 }
 
 func TestHelmIndexCache_ParseIndex_MultipleCharts(t *testing.T) {
+	t.Parallel()
 	indexCache := &HelmIndexCache{}
 
 	index, err := indexCache.parseIndex(validIndexYAML())
@@ -177,6 +184,7 @@ func TestHelmIndexCache_ParseIndex_MultipleCharts(t *testing.T) {
 }
 
 func TestHelmIndexCache_ParseIndex_FiltersInvalidAndNilEntries(t *testing.T) {
+	t.Parallel()
 	indexCache := &HelmIndexCache{}
 
 	indexYAML := []byte(`apiVersion: v1
@@ -211,6 +219,7 @@ entries:
 }
 
 func TestHelmIndexCache_ParseIndex_DefaultsMissingAPIVersion(t *testing.T) {
+	t.Parallel()
 	indexCache := &HelmIndexCache{}
 
 	indexYAML := []byte(`apiVersion: v1
@@ -231,6 +240,7 @@ entries:
 }
 
 func TestHelmIndexCache_ParseIndex_MissingAPIVersion(t *testing.T) {
+	t.Parallel()
 	indexCache := &HelmIndexCache{}
 
 	_, err := indexCache.parseIndex([]byte(`entries: {}`))
