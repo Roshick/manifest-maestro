@@ -40,7 +40,7 @@ func (p *GitHubAppAuthProvider) GetAuth(ctx context.Context) (transport.AuthMeth
 
 	refreshCutoff := time.Now().Add(tokenRefreshMargin)
 	if p.token == nil || p.token.GetExpiresAt().Before(refreshCutoff) {
-		token, _, err := p.client.Apps.CreateInstallationToken(ctx, p.appInstallationID, nil)
+		token, _, err := p.client.Apps.CreateInstallationToken(ctx, p.appInstallationID, github.CreateInstallationTokenRequest{})
 		if err != nil {
 			return nil, fmt.Errorf("failed to create installation token: %w", err)
 		}

@@ -139,8 +139,8 @@ func (f *Factory) NewGitHubClient(
 	rt = otelhttp.NewTransport(rt, otelhttp.WithServerName(clientName))
 	rt = tracing.NewRequestIDHeaderTransport(rt, nil)
 
-	return github.NewClient(github.WithHTTPClient(&http.Client{
-		Transport: rt,
-		Timeout:   opts.Timeout,
-	}))
+	return github.NewClient(
+		github.WithTransport(rt),
+		github.WithTimeout(opts.Timeout),
+	)
 }
