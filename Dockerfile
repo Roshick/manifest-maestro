@@ -1,6 +1,4 @@
-ARG GOLANG_VERSION=1
-
-FROM golang:${GOLANG_VERSION} AS build
+FROM golang:1.27.5 AS build
 
 WORKDIR /app
 
