@@ -24,7 +24,7 @@ func NewProfilerController(authFns []auth.AuthorizationFn) *ProfilerController {
 func (c *ProfilerController) WireUp(_ context.Context, r chi.Router) {
 	requireAuth := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
 		AuthorizationFns: c.authFns,
-		ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: new("Unauthorized")},
+		ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: "Unauthorized"},
 	})
 
 	r.Group(func(r chi.Router) {

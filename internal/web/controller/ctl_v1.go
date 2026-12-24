@@ -59,14 +59,14 @@ func NewV1Controller(
 
 func (c *V1Controller) WireUp(_ context.Context, r chi.Router) {
 	malformedBodyOptions := &validation.ContextRequestBodyMiddlewareOptions{
-		ErrorResponse: &APIError{StatusCode: http.StatusBadRequest, Title: new("Malformed body")},
+		ErrorResponse: &APIError{StatusCode: http.StatusBadRequest, Title: "Malformed body"},
 	}
 
 	r.Group(func(r chi.Router) {
 		r.Use(logging.NewRequestLoggerMiddleware(nil))
 		r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
 			AuthorizationFns: c.authFns,
-			ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: new("Unauthorized")},
+			ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: "Unauthorized"},
 		}))
 		r.Use(limitRequestBodySize)
 		r.Route("/rest/api/v1", func(r chi.Router) {
@@ -155,7 +155,7 @@ func limitRequestBodySize(next http.Handler) http.Handler {
 		if readErr == nil && len(buf) > maxRequestBodySize {
 			if renderErr := render.Render(w, r, &APIError{
 				StatusCode: http.StatusRequestEntityTooLarge,
-				Title:      new("Payload Too Large"),
+				Title:      "Payload Too Large",
 			}); renderErr != nil {
 				panic(renderErr)
 			}
