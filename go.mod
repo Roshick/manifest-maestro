@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/PuerkitoBio/rehttp v1.4.0
-	github.com/Roshick/go-autumn-slog v0.6.0
+	github.com/Roshick/go-autumn-slog v0.7.0
 	github.com/Roshick/go-autumn-synchronization v1.2.3
 	github.com/Roshick/go-autumn-web v1.2.5
 	github.com/Roshick/manifest-maestro-api v1.9.0
