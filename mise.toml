@@ -1,2 +1,23 @@
 [tools]
 go = "1.27.5"
+golangci-lint = "2.16.0"
+
+[tasks.fmt]
+description = "Check gofmt formatting (mirrors CI)"
+run = 'out="$(gofmt -l .)"; if [ -n "$out" ]; then echo "$out"; gofmt -d .; exit 1; fi'
+
+[tasks.lint]
+description = "Run golangci-lint (mirrors CI)"
+run = "golangci-lint run --timeout 5m"
+
+[tasks.test]
+description = "Run unit tests (mirrors CI)"
+run = "go test ./..."
+
+[tasks.perf]
+description = "Run perf tests (mirrors CI)"
+run = "PERF_RUNS=1 PERF_REMOTE_LATENCY_MS=1 go test -v -tags perf -run '^(TestPerf|TestPerfStampede)$' ./test/perf/"
+
+[tasks.docker]
+description = "Build the container image locally"
+run = "docker build -t manifest-maestro ."
