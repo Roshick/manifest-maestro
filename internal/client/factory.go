@@ -16,7 +16,7 @@ import (
 	"github.com/Roshick/go-autumn-web/tracing"
 	"github.com/gofri/go-github-pagination/githubpagination"
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
@@ -139,8 +139,8 @@ func (f *Factory) NewGitHubClient(
 	rt = otelhttp.NewTransport(rt, otelhttp.WithServerName(clientName))
 	rt = tracing.NewRequestIDHeaderTransport(rt, nil)
 
-	return github.NewClient(github.WithHTTPClient(&http.Client{
-		Transport: rt,
-		Timeout:   opts.Timeout,
-	}))
+	return github.NewClient(
+		github.WithTransport(rt),
+		github.WithTimeout(opts.Timeout),
+	)
 }

@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 )
 
 //nolint:revive // "GitHub" is a brand name; the revive stutter suggestion (HubAppAuthProvider) would be less clear
@@ -40,7 +40,8 @@ func (p *GitHubAppAuthProvider) GetAuth(ctx context.Context) (transport.AuthMeth
 
 	refreshCutoff := time.Now().Add(tokenRefreshMargin)
 	if p.token == nil || p.token.GetExpiresAt().Before(refreshCutoff) {
-		token, _, err := p.client.Apps.CreateInstallationToken(ctx, p.appInstallationID, nil)
+		req := github.CreateInstallationTokenRequest{}
+		token, _, err := p.client.Apps.CreateInstallationToken(ctx, p.appInstallationID, req)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create installation token: %w", err)
 		}

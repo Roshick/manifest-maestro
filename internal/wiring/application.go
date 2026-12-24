@@ -10,7 +10,7 @@ import (
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	"github.com/Roshick/go-autumn-web/auth"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
