@@ -97,7 +97,7 @@ func renderError(
 	reflectDetail bool,
 	err error,
 ) error {
-	apiError := &APIError{StatusCode: statusCode, Title: new(title)}
+	apiError := &APIError{StatusCode: statusCode, Title: title}
 	if reflectDetail {
 		apiError.Detail = new(err.Error())
 	}
