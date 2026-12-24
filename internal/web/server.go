@@ -123,7 +123,7 @@ func (s *Server) setupRootMiddlewares(_ context.Context) {
 	s.Router.Use(resiliency.NewPanicRecoveryMiddleware(&resiliency.PanicRecoveryMiddlewareOptions{
 		ErrorResponse: &controller.APIError{
 			StatusCode: http.StatusInternalServerError,
-			Title:      new("Internal server error"),
+			Title:      "Internal server error",
 		},
 	}))
 }
