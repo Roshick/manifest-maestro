@@ -3,6 +3,9 @@ package kustomize
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
@@ -37,6 +40,12 @@ func (p *KustomizationProvider) getKustomizationFromGitRepositoryPathReference(
 	if !utils.IsEmpty(reference.Path) {
 		if fileSystem.IsAbs(*reference.Path) {
 			return nil, fmt.Errorf("git source path cannot be absolute")
+		}
+		// Reject traversal segments so the path cannot reference anything
+		// outside the requested subdirectory (same rule as the Helm chart
+		// provider and targz's rejectUnsafeMember).
+		if slices.Contains(strings.Split(filepath.ToSlash(*reference.Path), "/"), "..") {
+			return nil, fmt.Errorf("git source path cannot contain '..' segments: path traversal is not allowed")
 		}
 		targetPath = fileSystem.Join(targetPath, *reference.Path)
 	}

@@ -95,6 +95,12 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
+		target:     new(*git.ReferenceNotACommitHashError),
+		statusCode: http.StatusBadRequest,
+		title:      "Git repository reference invalid",
+		reflected:  true,
+	},
+	{
 		target:     new(*remote.UnavailableError),
 		statusCode: http.StatusBadGateway,
 		logMsg:     "upstream remote failed to respond",

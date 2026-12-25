@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestServerUsesDefaultTimeoutConstants(t *testing.T) {
+func TestDefaultTimeoutConstants(t *testing.T) {
 	t.Parallel()
 
 	require.Equal(t, 10*time.Second, defaultReadTimeout)

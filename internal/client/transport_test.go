@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGitHubAuthTransportCachesInstallationToken(t *testing.T) {
+func TestGitHubAuthTransport_CachesInstallationToken(t *testing.T) {
 	t.Parallel()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)

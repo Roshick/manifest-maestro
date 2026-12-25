@@ -91,7 +91,7 @@ func (g *Git) CloneCommit(ctx context.Context, repositoryURL string, reference s
 		return nil, err
 	}
 	if !g.isCommitHash(reference) {
-		return nil, fmt.Errorf("reference '%s' is not a commit hash", reference)
+		return nil, NewReferenceNotACommitHashError(reference)
 	}
 
 	auth, err := g.authProviderFn(ctx)

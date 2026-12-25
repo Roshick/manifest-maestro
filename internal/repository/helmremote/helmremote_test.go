@@ -50,7 +50,7 @@ func repositoryURL(t *testing.T) url.URL {
 	return *u
 }
 
-func TestGetIndexUpstreamFailures(t *testing.T) {
+func TestGetIndex_UpstreamFailures(t *testing.T) {
 	t.Parallel()
 
 	t.Run("server error becomes RemoteUnavailable", func(t *testing.T) {
