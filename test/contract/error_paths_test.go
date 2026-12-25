@@ -3,10 +3,12 @@ package contract_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	gothttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/stretchr/testify/require"
@@ -19,6 +21,7 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
 	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
+	"github.com/Roshick/manifest-maestro/test/mock/gitmock"
 	"github.com/Roshick/manifest-maestro/test/mock/helmremotemock"
 )
 
@@ -293,4 +296,239 @@ func TestContract_RedirectPolicyErrorReturnsDocumented400(t *testing.T) {
 	require.NoError(t, ValidateResponse(t, spec, pathHelmGetChartMetadata, resp))
 	require.Contains(t, string(resp.Body), "Helm repository redirect refused")
 	require.Contains(t, string(resp.Body), "redirect policy")
+}
+
+// TestContract_HelmChartReferenceInvalidReturnsDocumented400 covers the
+// reference guard for a body matching neither oneOf branch. The generated
+// oneOf decoder rejects it during body decoding ("Malformed body"), so the
+// provider-level ChartReferenceInvalidError is only reachable programmatically
+// (covered in chartprovider_test.go); through the API the client sees a
+// documented 400 either way.
+func TestContract_HelmChartReferenceInvalidReturnsDocumented400(t *testing.T) {
+	t.Parallel()
+
+	h := NewContractRouter(t, ContractRouterOptions{})
+
+	resp := DoRequest(t, h, pathHelmGetChartMetadata, []byte(`{"reference":{}}`))
+	require.Equal(t, http.StatusBadRequest, resp.Code)
+	require.Contains(t, string(resp.Body), "Malformed body")
+}
+
+// TestContract_HelmMissingValueFileReturnsDocumented400 covers the value
+// merge failure path: a render request referencing a value file that is not
+// present in the chart fails inside MergeValues and must surface as the
+// documented 400 via ChartRenderError (the internal path must not leak).
+func TestContract_HelmMissingValueFileReturnsDocumented400(t *testing.T) {
+	t.Parallel()
+	spec := LoadSpec(t)
+
+	tarball := createChartTarball(t, "mychart", "1.0.0")
+	chartBaseURL := "oci://example.com/charts"
+	chartRemoteMock := helmremotemock.NewChartMock()
+	chartRemoteMock.AddChart(chartBaseURL+"/mychart:1.0.0", tarball)
+	indexRemoteMock := helmremotemock.NewIndexMock()
+
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
+	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+
+	h := NewContractRouter(t, ContractRouterOptions{
+		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
+		HelmChartRenderer: helm.NewChartRenderer(nil),
+	})
+
+	body := []byte(
+		`{"reference":{"repositoryURL":"` + chartBaseURL + `","chartName":"mychart","chartVersion":"1.0.0"},` +
+			`"parameters":{"releaseName":"contract","valueFiles":["missing.yaml"]}}`,
+	)
+	resp := DoRequest(t, h, pathHelmRenderChart, body)
+	require.Equal(t, http.StatusBadRequest, resp.Code)
+	require.NoError(t, ValidateResponse(t, spec, pathHelmRenderChart, resp))
+	require.Contains(t, string(resp.Body), "Failed to render Helm chart")
+	// ChartRenderError is not reflected: the internal file path must not leak.
+	require.NotContains(t, string(resp.Body), "missing.yaml")
+}
+
+// TestContract_KustomizeManifestInjectionInvalidFileNameReturnsDocumented400
+// covers the injection filename guard: empty, dot-only and separator-bearing
+// file names are rejected inside the renderer and must surface as the
+// documented 400.
+func TestContract_KustomizeManifestInjectionInvalidFileNameReturnsDocumented400(t *testing.T) {
+	t.Parallel()
+	spec := LoadSpec(t)
+
+	h := NewContractRouter(t, ContractRouterOptions{
+		KustomizationProvider: newKustomizeProviders(t),
+		KustomizationRenderer: kustomize.NewKustomizationRenderer(),
+	})
+
+	const manifestJSON = `{"content":{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"injected"}}}`
+	for _, fileName := range []string{"", ".", "..", "sub/injected.yaml"} {
+		t.Run("fileName="+fileName, func(t *testing.T) {
+			t.Parallel()
+			body := []byte(
+				`{"reference":{"repositoryURL":"https://github.com/example/repo.git","reference":"main"},` +
+					`"parameters":{"manifestInjections":[` +
+					`{"fileName":` + fmt.Sprintf("%q", fileName) + `,"manifests":[` + manifestJSON + `]}]}}`,
+			)
+			resp := DoRequest(t, h, pathKustomizeRender, body)
+			require.Equal(t, http.StatusBadRequest, resp.Code)
+			require.NoError(t, ValidateResponse(t, spec, pathKustomizeRender, resp))
+			require.Contains(t, string(resp.Body), "Failed to render Kustomize kustomization")
+		})
+	}
+}
+
+// TestContract_GitRepositoryNotFoundReturnsDocumented400 covers the git
+// repository-not-found mapping. The cache passes typed repository errors
+// through untouched, so a git implementation reporting
+// RepositoryNotFoundError (like the real client does for a 404 or auth
+// failure from the host) must render as the documented 400.
+func TestContract_GitRepositoryNotFoundReturnsDocumented400(t *testing.T) {
+	t.Parallel()
+	spec := LoadSpec(t)
+
+	gitMock := gitmock.NewMock().
+		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
+			return "abc123commithashthatisfortycharactersss", nil
+		}).
+		WithCloneCommit(func(_ context.Context, _ string, _ string) (*gogit.Repository, error) {
+			return nil, git.NewRepositoryNotFoundError("https://github.com/example/repo.git")
+		})
+	gitRepoCache := cache.NewGitRepositoryCache(gitMock, cachemock.New[string](), cachemock.New[[]byte]())
+
+	h := NewContractRouter(t, ContractRouterOptions{
+		KustomizationProvider: kustomize.NewKustomizationProvider(gitRepoCache),
+		KustomizationRenderer: kustomize.NewKustomizationRenderer(),
+	})
+
+	resp := DoRequest(t, h, pathKustomizeRender,
+		[]byte(`{"reference":{"repositoryURL":"https://github.com/example/repo.git","reference":"main"}}`))
+	require.Equal(t, http.StatusBadRequest, resp.Code)
+	require.NoError(t, ValidateResponse(t, spec, pathKustomizeRender, resp))
+	require.Contains(t, string(resp.Body), "Git repository not found")
+	// The error message is reflected to the client for this case.
+	require.Contains(t, string(resp.Body), "https://github.com/example/repo.git")
+}
+
+// TestContract_GitRepositoryReferenceNotFoundReturnsDocumented400 covers the
+// git reference-not-found mapping: an unknown reference makes ToHash fail
+// with RepositoryReferenceNotFoundError (before any clone), which must render
+// as the documented 400.
+func TestContract_GitRepositoryReferenceNotFoundReturnsDocumented400(t *testing.T) {
+	t.Parallel()
+	spec := LoadSpec(t)
+
+	gitMock := gitmock.NewMock().
+		WithToHash(func(_ context.Context, repositoryURL string, gitReference string) (string, error) {
+			return "", git.NewRepositoryReferenceNotFoundError(repositoryURL, gitReference)
+		})
+	gitRepoCache := cache.NewGitRepositoryCache(gitMock, cachemock.New[string](), cachemock.New[[]byte]())
+
+	h := NewContractRouter(t, ContractRouterOptions{
+		KustomizationProvider: kustomize.NewKustomizationProvider(gitRepoCache),
+		KustomizationRenderer: kustomize.NewKustomizationRenderer(),
+	})
+
+	resp := DoRequest(t, h, pathKustomizeRender,
+		[]byte(`{"reference":{"repositoryURL":"https://github.com/example/repo.git","reference":"nope"}}`))
+	require.Equal(t, http.StatusBadRequest, resp.Code)
+	require.NoError(t, ValidateResponse(t, spec, pathKustomizeRender, resp))
+	require.Contains(t, string(resp.Body), "Git repository reference not found")
+	require.Contains(t, string(resp.Body), "nope")
+}
+
+// TestContract_MissingHelmProviderReturnsDocumented400 covers the
+// unconfigured-host path: a repository URL whose host has no configured
+// provider makes helmremote fail with MissingProviderError, which must render
+// as the documented 400.
+func TestContract_MissingHelmProviderReturnsDocumented400(t *testing.T) {
+	t.Parallel()
+	spec := LoadSpec(t)
+
+	// No host providers configured at all: every host is unknown.
+	realRemote := helmremote.New(config.HelmHostProviders{})
+	indexCache := cache.NewHelmIndexCache(realRemote, cachemock.New[[]byte]())
+	chartCache := cache.NewHelmChartCache(realRemote, indexCache, cachemock.New[[]byte]())
+
+	h := NewContractRouter(t, ContractRouterOptions{
+		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
+	})
+
+	resp := DoRequest(t, h, pathHelmGetChartMetadata,
+		[]byte(`{"reference":{"repositoryURL":"https://unknown.example.com/stable","chartName":"mychart"}}`))
+	require.Equal(t, http.StatusBadRequest, resp.Code)
+	require.NoError(t, ValidateResponse(t, spec, pathHelmGetChartMetadata, resp))
+	require.Contains(t, string(resp.Body), "Helm repository provider missing")
+}
+
+// TestContract_MalformedIndexContentReturns500 pins the current behavior for
+// upstream repositories that serve unusable index content (empty or invalid
+// YAML): the parse errors are plain errors and fall through to the 500.
+// Revisit if malformed upstream content should be reclassified (e.g. 502).
+func TestContract_MalformedIndexContentReturns500(t *testing.T) {
+	t.Parallel()
+	spec := LoadSpec(t)
+
+	for _, tc := range []struct {
+		name string
+		data string
+	}{
+		{"empty", ""},
+		{"invalid yaml", "{{{"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			realRemote := helmremote.New(config.HelmHostProviders{
+				"charts.example.com": {
+					getter.Provider{
+						Schemes: []string{"https"},
+						New: func(_ ...getter.Option) (getter.Getter, error) {
+							return &stubGetter{data: []byte(tc.data)}, nil
+						},
+					},
+				},
+			})
+
+			indexCache := cache.NewHelmIndexCache(realRemote, cachemock.New[[]byte]())
+			chartCache := cache.NewHelmChartCache(realRemote, indexCache, cachemock.New[[]byte]())
+
+			h := NewContractRouter(t, ContractRouterOptions{
+				HelmChartProvider: helm.NewChartProvider(chartCache, nil),
+			})
+
+			body := []byte(
+				`{"reference":{"repositoryURL":"` + helmRepoURL + `","chartName":"mychart","chartVersion":"1.0.0"}}`,
+			)
+			resp := DoRequest(t, h, pathHelmGetChartMetadata, body)
+			require.Equal(t, http.StatusInternalServerError, resp.Code)
+			require.NoError(t, ValidateResponse(t, spec, pathHelmGetChartMetadata, resp))
+			require.Contains(t, string(resp.Body), "Internal server error")
+		})
+	}
+}
+
+// TestContract_KustomizePathTraversalPinsCurrentBehavior pins the current
+// 500 for git source path validation failures (absolute paths and '..'
+// segments). These checks are plain errors in both providers, so they fall
+// through to the 500 - a known asymmetry, since the rejected input is really
+// client input. Revisit when the checks are promoted to typed 400 errors.
+func TestContract_KustomizePathTraversalPinsCurrentBehavior(t *testing.T) {
+	t.Parallel()
+
+	h := NewContractRouter(t, ContractRouterOptions{
+		KustomizationProvider: newKustomizeProviders(t),
+		KustomizationRenderer: kustomize.NewKustomizationRenderer(),
+	})
+
+	for _, path := range []string{"../outside", "/etc"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			body := []byte(
+				`{"reference":{"repositoryURL":"https://github.com/example/repo.git","reference":"main","path":"` + path + `"}}`,
+			)
+			resp := DoRequest(t, h, pathKustomizeRender, body)
+			require.Equal(t, http.StatusInternalServerError, resp.Code)
+			require.Contains(t, string(resp.Body), "Internal server error")
+		})
+	}
 }
