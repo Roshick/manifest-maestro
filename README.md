@@ -142,7 +142,6 @@ Application (from `ApplicationConfig`):
 - `SYNCHRONIZATION_METHOD` (`MEMORY` | `REDIS`)
 - `SYNCHRONIZATION_REDIS_URL` (e.g. `redis://localhost:6379`)
 - `SYNCHRONIZATION_REDIS_PASSWORD`
-- `AUTH_BASIC_USERNAME`, `AUTH_BASIC_PASSWORD` – basic authentication for the REST API and the profiler (required, the application fails to start without them)
 
 Logging (from `LoggingConfig`):
 - `LOG_STYLE` (`PLAIN` | `JSON`)
@@ -236,7 +235,7 @@ Error sample (chart not found): returns JSON:
 ## Endpoints Summary
 - `GET /health/liveness`, `GET /health/readiness`
 - `GET /metrics`
-- `GET /debug/*` (pprof profiler, requires basic authentication)
+- `GET /debug/*` (pprof profiler)
 - `GET /swagger-ui/*` (Swagger UI assets & OpenAPI spec)
 - `POST /rest/api/v1/helm/actions/get-chart-metadata`
 - `POST /rest/api/v1/helm/actions/render-chart`
@@ -260,7 +259,6 @@ CRDs & hooks included by default; disable with `{"includeCRDs": false}` or `{"in
 
 ## Security Considerations
 - GitHub App private key loaded via `GITHUB_APP_PRIVATE_KEY` (ensure proper secret management)
-- REST API (`/rest/api/v1/*`) requires basic authentication; `AUTH_BASIC_USERNAME` and `AUTH_BASIC_PASSWORD` are mandatory and the application refuses to start without them (fail-closed)
 - No CORS headers are sent, browsers cannot read API responses cross-origin
 - Request bodies are limited to 32 MiB
 - Input validation for request bodies (schema enforcement & malformed body handling)

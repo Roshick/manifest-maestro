@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/Roshick/go-autumn-web/logging"
 	"github.com/Roshick/go-autumn-web/validation"
 	"github.com/go-chi/render"
@@ -24,8 +23,7 @@ import (
 const maxRequestBodySize = 32 << 20
 
 type V1Controller struct {
-	clock   Clock
-	authFns []auth.AuthorizationFn
+	clock Clock
 
 	helmChartProvider     *helm.ChartProvider
 	helmChartRenderer     *helm.ChartRenderer
@@ -37,11 +35,9 @@ type Clock interface {
 	Now() time.Time
 }
 
-// NewV1Controller creates the controller for the REST API. Requests are always authorized; if
-// authFns is empty, all requests are rejected (fail-closed).
+// NewV1Controller creates the controller for the REST API.
 func NewV1Controller(
 	clock Clock,
-	authFns []auth.AuthorizationFn,
 	helmChartProvider *helm.ChartProvider,
 	helmChartRenderer *helm.ChartRenderer,
 	kustomizationProvider *kustomize.KustomizationProvider,
@@ -49,7 +45,6 @@ func NewV1Controller(
 ) *V1Controller {
 	return &V1Controller{
 		clock:                 clock,
-		authFns:               authFns,
 		helmChartProvider:     helmChartProvider,
 		helmChartRenderer:     helmChartRenderer,
 		kustomizationProvider: kustomizationProvider,
@@ -64,10 +59,6 @@ func (c *V1Controller) WireUp(_ context.Context, r chi.Router) {
 
 	r.Group(func(r chi.Router) {
 		r.Use(logging.NewRequestLoggerMiddleware(nil))
-		r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-			AuthorizationFns: c.authFns,
-			ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: "Unauthorized"},
-		}))
 		r.Use(limitRequestBodySize)
 		r.Route("/rest/api/v1", func(r chi.Router) {
 			r.Route("/helm/actions", func(r chi.Router) {
