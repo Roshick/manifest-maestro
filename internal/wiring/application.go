@@ -19,7 +19,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/Roshick/manifest-maestro/internal/client"
-	"github.com/Roshick/manifest-maestro/internal/resilientcache"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/web/controller"
 
@@ -420,13 +419,13 @@ func createCache[T any](a *Application, namespace string) (aucache.Cache[T], err
 		redisPassword := a.ApplicationCfg.SynchronizationRedisPassword
 		// Wrap the Redis cache so a slow or unreachable Redis degrades to
 		// the in-memory cache instead of failing requests.
-		return resilientcache.NewFallbackCache(
+		return aucache.NewFallbackCache(
 			namespace,
 			func() (aucache.Cache[T], error) {
 				return aucache.NewRedisCache[T](redisURL, redisPassword, namespace)
 			},
 			aucache.NewMemoryCache[T](),
-			resilientcache.Options{
+			aucache.FallbackOptions{
 				OperationTimeout: redisOperationTimeout,
 				Cooldown:         redisCooldown,
 			},
