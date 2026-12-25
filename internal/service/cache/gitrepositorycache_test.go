@@ -69,7 +69,7 @@ func TestGitRepositoryCache_RetrieveRepository_CacheHit(t *testing.T) {
 	assert.Equal(t, int32(0), gitMock.CloneCommitCallCount.Load(), "CloneCommit should not be called on cache hit")
 }
 
-func TestGitRepositoryCacheUsesInjectedReferenceCache(t *testing.T) {
+func TestGitRepositoryCache_UsesInjectedReferenceCache(t *testing.T) {
 	t.Parallel()
 	const repositoryURL = "https://example.com/repo.git"
 	const ref = "refs/heads/main"
@@ -201,7 +201,7 @@ func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_CacheHit(t *testing.T
 	assert.True(t, fs2.Exists(fs2.Join(fs2.Root, "Chart.yaml")), "Chart.yaml should exist in second filesystem")
 }
 
-func TestGitRepositoryCacheBranchCloneDoesNotCollideWithPinnedRefLookup(t *testing.T) {
+func TestGitRepositoryCache_BranchCloneDoesNotCollideWithPinnedRefLookup(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const repositoryURL = "https://example.com/repo.git"
@@ -269,7 +269,7 @@ func TestGitRepositoryCacheBranchCloneDoesNotCollideWithPinnedRefLookup(t *testi
 	})
 }
 
-func TestGitRepositoryCacheDeduplicatesConcurrentMisses(t *testing.T) {
+func TestGitRepositoryCache_DeduplicatesConcurrentMisses(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const repositoryURL = "https://example.com/repo.git"
@@ -336,7 +336,7 @@ func TestGitRepositoryCacheDeduplicatesConcurrentMisses(t *testing.T) {
 	})
 }
 
-func TestGitRepositoryCacheRefreshesReferenceAfterTTL(t *testing.T) {
+func TestGitRepositoryCache_RefreshesReferenceAfterTTL(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const repositoryURL = "https://example.com/repo.git"

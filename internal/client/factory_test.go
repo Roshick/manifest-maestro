@@ -11,7 +11,7 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/client"
 )
 
-func TestNewHTTPClientDoesNotLeakBasicAuthOnCrossOriginRedirect(t *testing.T) {
+func TestNewHTTPClient_DoesNotLeakBasicAuthOnCrossOriginRedirect(t *testing.T) {
 	t.Parallel()
 	var leaked atomic.Int32
 	foreign := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

@@ -166,7 +166,7 @@ entries:
 `)
 }
 
-func TestHelmIndexCacheCoalescesConcurrentMisses(t *testing.T) {
+func TestHelmIndexCache_CoalescesConcurrentMisses(t *testing.T) {
 	t.Parallel()
 	remote := newBlockingHelmRemote(validIndexYAML(), nil)
 	indexCache := newGetOrSetProbe(aucache.NewMemoryCache[[]byte](), helmStampedeRequestCount)
@@ -182,7 +182,7 @@ func TestHelmIndexCacheCoalescesConcurrentMisses(t *testing.T) {
 	require.EqualValues(t, 1, remote.indexCalls.Load())
 }
 
-func TestHelmChartCacheCoalescesConcurrentMisses(t *testing.T) {
+func TestHelmChartCache_CoalescesConcurrentMisses(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
 		name          string

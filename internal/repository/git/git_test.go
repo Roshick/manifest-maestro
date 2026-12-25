@@ -14,7 +14,7 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/repository/remote"
 )
 
-func TestRejectsNonGitHubURLsBeforeAuthentication(t *testing.T) {
+func TestURLResolution_RejectsNonGitHubURLsBeforeAuthentication(t *testing.T) {
 	t.Parallel()
 	authCalled := false
 	g, err := New(func(_ context.Context) (transport.AuthMethod, error) {
@@ -37,7 +37,7 @@ func TestRejectsNonGitHubURLsBeforeAuthentication(t *testing.T) {
 	require.False(t, authCalled)
 }
 
-func TestIsCommitHashRequiresExactHash(t *testing.T) {
+func TestIsCommitHash_RequiresExactHash(t *testing.T) {
 	t.Parallel()
 	g, err := New(nil)
 	require.NoError(t, err)
@@ -47,7 +47,7 @@ func TestIsCommitHashRequiresExactHash(t *testing.T) {
 	require.False(t, g.isCommitHash("0123456789abcdef0123456789abcdef01234567:refs/heads/x"))
 }
 
-func TestCloneCommitRejectsNonHashReference(t *testing.T) {
+func TestCloneCommit_RejectsNonHashReference(t *testing.T) {
 	t.Parallel()
 	g, err := New(nil, WithURLResolver(func(repositoryURL string) (string, error) { return repositoryURL, nil }))
 	require.NoError(t, err)
@@ -57,7 +57,7 @@ func TestCloneCommitRejectsNonHashReference(t *testing.T) {
 	require.ErrorAs(t, err, new(*ReferenceNotACommitHashError))
 }
 
-func TestRemoteReferencesClassifiesTransportFailuresAsUpstreamUnavailable(t *testing.T) {
+func TestRemoteReferences_ClassifiesTransportFailuresAsUpstreamUnavailable(t *testing.T) {
 	t.Parallel()
 	// Reserve a port and close it again so that connecting to it is refused.
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
