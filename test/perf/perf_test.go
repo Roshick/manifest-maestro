@@ -55,7 +55,6 @@ import (
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
-	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-git/go-git/v5"
 	"github.com/stretchr/testify/require"
@@ -217,7 +216,7 @@ func loadScenario(t testing.TB, dir string) (http.Handler, []request, *remoteSta
 	helmIndexCache := cache.NewHelmIndexCache(remote, aucache.NewMemoryCache[[]byte]())
 	helmChartCache := cache.NewHelmChartCache(remote, helmIndexCache, aucache.NewMemoryCache[[]byte]())
 	router := chi.NewRouter()
-	controller.NewV1Controller(nil, []auth.AuthorizationFn{func(_ *http.Request) bool { return true }},
+	controller.NewV1Controller(nil,
 		helm.NewChartProvider(helmChartCache, gitRepositoryCache), helm.NewChartRenderer(nil),
 		kustomize.NewKustomizationProvider(gitRepositoryCache), kustomize.NewKustomizationRenderer(),
 	).WireUp(context.Background(), router)

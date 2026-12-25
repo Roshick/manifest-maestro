@@ -9,7 +9,6 @@ import (
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
-	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/google/go-github/v94/github"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
@@ -102,9 +101,6 @@ type Application struct {
 
 	// server
 	Server *web.Server
-
-	// AuthorizationFns authorize requests to the REST API and profiler, always non-nil, fail-closed
-	AuthorizationFns []auth.AuthorizationFn
 }
 
 func NewApplication() *Application {
@@ -150,7 +146,6 @@ func (a *Application) Create(ctx context.Context) error {
 	a.createKustomizationRenderer(ctx)
 
 	// web stack
-	a.setupAuthorization(ctx)
 	a.createHealthController(ctx)
 	a.createSwaggerController(ctx)
 	a.createMetricsController(ctx)
@@ -387,28 +382,17 @@ func (a *Application) createMetricsController(_ context.Context) {
 }
 
 func (a *Application) createProfilerController(_ context.Context) {
-	a.ProfilerCtl = controller.NewProfilerController(a.AuthorizationFns)
+	a.ProfilerCtl = controller.NewProfilerController()
 }
 
 func (a *Application) createV1Controller(_ context.Context) {
 	a.V1Ctl = controller.NewV1Controller(
 		a.Clock,
-		a.AuthorizationFns,
 		a.HelmChartProvider,
 		a.HelmChartRenderer,
 		a.KustomizationProvider,
 		a.KustomizationRenderer,
 	)
-}
-
-func (a *Application) setupAuthorization(_ context.Context) {
-	if a.AuthorizationFns != nil {
-		return
-	}
-	a.AuthorizationFns = []auth.AuthorizationFn{auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{
-		Username: a.ApplicationCfg.AuthBasicUsername,
-		Password: a.ApplicationCfg.AuthBasicPassword,
-	})}
 }
 
 func (a *Application) createServer(ctx context.Context) error {

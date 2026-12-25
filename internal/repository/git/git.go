@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
 
+	"github.com/Roshick/manifest-maestro/internal/repository/remote"
 	"github.com/Roshick/manifest-maestro/internal/utils"
 
 	"github.com/go-git/go-billy/v5/memfs"
@@ -76,6 +77,9 @@ func (g *Git) RemoteReferences(ctx context.Context, repositoryURL string) ([]*pl
 		if isRepositoryNotAccessible(err) {
 			return nil, NewRepositoryNotFoundError(repositoryURL)
 		}
+		if remote.IsUpstreamFailure(err) {
+			return nil, remote.NewUnavailableError(repositoryURL, err)
+		}
 		return nil, err
 	}
 	return references, nil
@@ -116,6 +120,9 @@ func (g *Git) CloneCommit(ctx context.Context, repositoryURL string, reference s
 	}); err != nil {
 		if isRepositoryNotAccessible(err) {
 			return nil, NewRepositoryNotFoundError(repositoryURL)
+		}
+		if remote.IsUpstreamFailure(err) {
+			return nil, remote.NewUnavailableError(repositoryURL, err)
 		}
 		return nil, err
 	}

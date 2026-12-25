@@ -2,32 +2,18 @@ package controller
 
 import (
 	"context"
-	"net/http"
 
-	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-type ProfilerController struct {
-	authFns []auth.AuthorizationFn
-}
+type ProfilerController struct{}
 
-// NewProfilerController creates the controller for the profiler, which is only accessible with valid
-// credentials. Without authFns, all requests are rejected.
-func NewProfilerController(authFns []auth.AuthorizationFn) *ProfilerController {
-	return &ProfilerController{
-		authFns: authFns,
-	}
+// NewProfilerController creates the controller for the profiler.
+func NewProfilerController() *ProfilerController {
+	return &ProfilerController{}
 }
 
 func (c *ProfilerController) WireUp(_ context.Context, r chi.Router) {
-	requireAuth := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-		AuthorizationFns: c.authFns,
-		ErrorResponse:    &APIError{StatusCode: http.StatusUnauthorized, Title: "Unauthorized"},
-	})
-
-	r.Group(func(r chi.Router) {
-		r.With(requireAuth).Mount("/debug", middleware.Profiler())
-	})
+	r.Mount("/debug", middleware.Profiler())
 }

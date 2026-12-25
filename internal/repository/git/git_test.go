@@ -3,10 +3,15 @@ package git
 
 import (
 	"context"
+	"fmt"
+	"net"
 	"testing"
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
+	gothttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/manifest-maestro/internal/repository/remote"
 )
 
 func TestRejectsNonGitHubURLsBeforeAuthentication(t *testing.T) {
@@ -49,4 +54,26 @@ func TestCloneCommitRejectsNonHashReference(t *testing.T) {
 
 	_, err = g.CloneCommit(context.Background(), "file:///does-not-exist", "refs/heads/main")
 	require.ErrorContains(t, err, "is not a commit hash")
+}
+
+func TestRemoteReferencesClassifiesTransportFailuresAsUpstreamUnavailable(t *testing.T) {
+	t.Parallel()
+	// Reserve a port and close it again so that connecting to it is refused.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	port := listener.Addr().(*net.TCPAddr).Port
+	require.NoError(t, listener.Close())
+
+	g, err := New(
+		func(_ context.Context) (transport.AuthMethod, error) {
+			return &gothttp.BasicAuth{Username: "user", Password: "pass"}, nil
+		},
+		WithURLResolver(func(_ string) (string, error) {
+			return fmt.Sprintf("http://127.0.0.1:%d/org/repo.git", port), nil
+		}),
+	)
+	require.NoError(t, err)
+
+	_, err = g.RemoteReferences(context.Background(), "https://github.com/org/repo.git")
+	require.ErrorAs(t, err, new(*remote.UnavailableError))
 }

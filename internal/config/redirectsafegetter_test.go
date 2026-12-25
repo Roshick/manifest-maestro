@@ -81,10 +81,24 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 		g := newRedirectSafeHTTPGetter("", "")
 		_, err := g.Get(srv.URL + "/missing.yaml")
 		require.Error(t, err)
-		// helmremote.GetIndex maps errors ending in "404 Not Found" to
-		// RepositoryNotFound, so the shape must not change.
+		// helmremote classifies getter errors, so the message shape must not change.
 		require.True(t, strings.HasPrefix(err.Error(), "failed to fetch "+srv.URL+"/missing.yaml :"))
 		require.True(t, strings.HasSuffix(err.Error(), "404 Not Found"))
+	})
+
+	t.Run("carries the status code as a typed error", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		t.Cleanup(srv.Close)
+
+		g := newRedirectSafeHTTPGetter("", "")
+		_, err := g.Get(srv.URL + "/index.yaml")
+		var statusErr *RemoteStatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, http.StatusServiceUnavailable, statusErr.StatusCode)
+		require.Equal(t, srv.URL+"/index.yaml", statusErr.URL)
 	})
 
 	t.Run("gives up after too many redirects", func(t *testing.T) {

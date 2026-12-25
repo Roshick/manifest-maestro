@@ -52,11 +52,6 @@ type ApplicationConfig struct {
 	GitHubAppInstallationID int64          `env:"GITHUB_APP_INSTALLATION_ID"`
 	GitHubAppPrivateKey     rsa.PrivateKey `env:"GITHUB_APP_PRIVATE_KEY"`
 
-	// AuthBasicUsername and AuthBasicPassword are required and enable basic authentication for the REST API
-	// and the profiler. The application refuses to start without them.
-	AuthBasicUsername string `env:"AUTH_BASIC_USERNAME"`
-	AuthBasicPassword string `env:"AUTH_BASIC_PASSWORD"`
-
 	SynchronizationMethod        SynchronizationMethod `env:"SYNCHRONIZATION_METHOD"         envDefault:"MEMORY"`
 	SynchronizationRedisURL      string                `env:"SYNCHRONIZATION_REDIS_URL"`
 	SynchronizationRedisPassword string                `env:"SYNCHRONIZATION_REDIS_PASSWORD"`
@@ -69,11 +64,6 @@ func NewApplicationConfig() *ApplicationConfig {
 func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 	if err := c.parseEnv(); err != nil {
 		return err
-	}
-	if c.AuthBasicUsername == "" || c.AuthBasicPassword == "" {
-		return fmt.Errorf(
-			"AUTH_BASIC_USERNAME and AUTH_BASIC_PASSWORD are required, the REST API is only accessible with basic authentication",
-		)
 	}
 	if c.ServerMaxConcurrentRequests < 1 {
 		return fmt.Errorf("SERVER_MAX_CONCURRENT_REQUESTS must be at least 1")
