@@ -54,6 +54,8 @@ func LoadSpec(t *testing.T) *openapi3.T {
 // findRoute builds the routers.Route for the given spec path and HTTP method.
 // kin-openapi ships no chi adapter, but since none of the documented routes
 // use path parameters a hand-built route is equivalent for filtering.
+//
+//nolint:unparam // the method parameter stays for future non-POST operations
 func findRoute(t *testing.T, spec *openapi3.T, path, method string) *routers.Route {
 	t.Helper()
 	pathItem := spec.Paths.Find(path)

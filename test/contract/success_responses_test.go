@@ -52,13 +52,20 @@ func newHelmProviders(t *testing.T) (*helm.ChartProvider, *helm.ChartRenderer, s
 // git mock serving the kustomize fixture repository.
 func newKustomizeProviders(t *testing.T) *kustomize.KustomizationProvider {
 	t.Helper()
+	return newKustomizeProvidersFromDir(t, kustomizeFixtureRelPath)
+}
+
+// newKustomizeProvidersFromDir wires the real kustomize provider stack
+// against a git mock serving the given fixture directory.
+func newKustomizeProvidersFromDir(t *testing.T, fixtureDir string) *kustomize.KustomizationProvider {
+	t.Helper()
 
 	gitMock := gitmock.NewMock().
 		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
 			return "abc123commithashthatisfortycharactersss", nil
 		}).
 		WithCloneCommit(func(_ context.Context, _ string, _ string) (*git.Repository, error) {
-			return gitmock.CreateRepoFromDir(kustomizeFixtureRelPath)
+			return gitmock.CreateRepoFromDir(fixtureDir)
 		})
 	gitRepoCache := cache.NewGitRepositoryCache(
 		gitMock, cachemock.New[string](), cachemock.New[[]byte](),
@@ -130,10 +137,23 @@ func TestContract_KustomizeRender200(t *testing.T) {
 	require.Contains(t, string(resp.Body), `"manifests"`)
 }
 
+const defaultChartTemplate = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}\n"
+
 // createChartTarball builds a minimal chart tarball in memory (same pattern
 // as internal/service/helm/chartprovider_test.go): Chart.yaml + values.yaml
 // + one template, compressed as .tgz.
 func createChartTarball(t *testing.T, name, version string) []byte {
+	t.Helper()
+	return createChartTarballWithTemplate(t, name, version, "greeting: hello\n", defaultChartTemplate)
+}
+
+// createChartTarballWithTemplate builds a chart tarball with a custom values
+// file and template, so tests can exercise specific value merge semantics or
+// trigger template errors.
+func createChartTarballWithTemplate(
+	t *testing.T,
+	name, version, valuesYAML, template string,
+) []byte {
 	t.Helper()
 
 	memFS := filesystem.New()
@@ -142,12 +162,11 @@ func createChartTarball(t *testing.T, name, version string) []byte {
 
 	chartYAML := "apiVersion: v2\nname: " + name + "\nversion: " + version + "\n"
 	writeMemFile(t, memFS, memFS.Join(chartDir, "Chart.yaml"), chartYAML)
-	writeMemFile(t, memFS, memFS.Join(chartDir, "values.yaml"), "greeting: hello\n")
+	writeMemFile(t, memFS, memFS.Join(chartDir, "values.yaml"), valuesYAML)
 
 	templatesDir := memFS.Join(chartDir, "templates")
 	require.NoError(t, memFS.MkdirAll(templatesDir))
-	writeMemFile(t, memFS, memFS.Join(templatesDir, "configmap.yaml"),
-		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}\n")
+	writeMemFile(t, memFS, memFS.Join(templatesDir, "configmap.yaml"), template)
 
 	var buf bytes.Buffer
 	require.NoError(t, targz.Compress(context.Background(), memFS, memFS.Root, "", &buf))
