@@ -19,12 +19,10 @@ import (
 	"github.com/Roshick/manifest-maestro/test/mock/helmremotemock"
 )
 
-const (
-	kustomizeFixtureRepoHash = "0123456789abcdef0123456789abcdef01234567"
-	// kustomizeFixtureRelPath is relative to the repository root; this test
-	// file lives in test/contract, hence the two levels up.
-	kustomizeFixtureRelPath = "../../test/resources/perf/bench/repos/" + kustomizeFixtureRepoHash + "/overlays/prod"
-)
+// kustomizeFixtureRelPath points at a fixture committed under testdata so
+// that it is available in CI (the original copy under test/resources/perf/
+// is gitignored and therefore absent in the CI docker build).
+const kustomizeFixtureRelPath = "testdata/kustomize"
 
 // newHelmProviders wires the real helm provider stack against the test mocks,
 // mirroring the wiring used in internal/service/helm/chartprovider_test.go.
