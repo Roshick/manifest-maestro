@@ -54,6 +54,7 @@ func TestCloneCommitRejectsNonHashReference(t *testing.T) {
 
 	_, err = g.CloneCommit(context.Background(), "file:///does-not-exist", "refs/heads/main")
 	require.ErrorContains(t, err, "is not a commit hash")
+	require.ErrorAs(t, err, new(*ReferenceNotACommitHashError))
 }
 
 func TestRemoteReferencesClassifiesTransportFailuresAsUpstreamUnavailable(t *testing.T) {
