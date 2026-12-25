@@ -1,0 +1,44 @@
+// Package remote provides the shared error type for failures that happen while
+// talking to an upstream remote (a git host or a helm chart repository), as
+// opposed to failures caused by the request itself.
+package remote
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+)
+
+// UnavailableError marks a fetch where the remote itself failed to
+// answer properly: it was unreachable, timed out, or failed at the transport
+// or TLS level. The caller's request was not the problem, so retrying may
+// succeed - this error maps to HTTP 502 in the API error handling.
+type UnavailableError struct {
+	Remote string
+	Reason string
+}
+
+// NewUnavailableError creates a UnavailableError for the given
+// remote, with reason describing what went wrong.
+func NewUnavailableError(remote string, reason error) *UnavailableError {
+	return &UnavailableError{Remote: remote, Reason: reason.Error()}
+}
+
+func (e *UnavailableError) Error() string {
+	return fmt.Sprintf("upstream %s failed to respond: %s", e.Remote, e.Reason)
+}
+
+// IsUpstreamFailure classifies err as a remote availability failure. It
+// covers the transport-level errors that surface from both the go-git
+// transports and the helm chart repository getter: deadline exceeded and any
+// [net.Error] (connection refused, DNS failures, TLS handshake problems,
+// i/o timeouts). Application-level statuses (401, 403, 404, ...) are not
+// upstream failures and must be classified by the caller.
+func IsUpstreamFailure(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr)
+}

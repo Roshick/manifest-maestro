@@ -76,7 +76,7 @@ func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Bu
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("failed to fetch %s : %s", href, resp.Status)
+		return nil, &RemoteStatusError{StatusCode: resp.StatusCode, Status: resp.Status, URL: href}
 	}
 
 	// Mirror Helm's own behavior of refusing to buffer oversized response
@@ -100,6 +100,19 @@ type RedirectPolicyError struct {
 }
 
 func (e *RedirectPolicyError) Error() string { return e.Reason }
+
+// RemoteStatusError marks a fetch where the remote answered with a non-200
+// HTTP status. The status code is kept as a field so callers can classify it
+// (e.g. 5xx as an upstream failure) instead of parsing the message.
+type RemoteStatusError struct {
+	StatusCode int
+	Status     string
+	URL        string
+}
+
+func (e *RemoteStatusError) Error() string {
+	return fmt.Sprintf("failed to fetch %s : %s", e.URL, e.Status)
+}
 
 // sameHostRedirect is an [http.Client] CheckRedirect policy: it stops the redirect
 // chain as soon as the target does not have the same scheme and host as the

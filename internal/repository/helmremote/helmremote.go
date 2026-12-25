@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"oras.land/oras-go/v2"
 
 	"github.com/Roshick/manifest-maestro/internal/config"
+	"github.com/Roshick/manifest-maestro/internal/repository/remote"
 )
 
 type HelmRemote struct {
@@ -40,13 +42,37 @@ func (r *HelmRemote) GetIndex(_ context.Context, repositoryURL url.URL) ([]byte,
 	indexURL.Path = filepath.Join(repositoryURL.Path, "index.yaml")
 	chartBuffer, err := urlGetter.Get(indexURL.String())
 	if err != nil {
-		if strings.HasSuffix(err.Error(), "404 Not Found") {
+		if repositoryNotFound(err) {
 			return nil, NewRepositoryNotFoundError2(repositoryURL)
+		}
+		if isUpstreamFailure(err) {
+			return nil, remote.NewUnavailableError(repositoryURL.String(), err)
 		}
 		return nil, err
 	}
 
 	return chartBuffer.Bytes(), nil
+}
+
+// isUpstreamFailure classifies a getter error as a remote availability
+// failure: transport-level errors or an HTTP 5xx answer from the remote.
+func isUpstreamFailure(err error) bool {
+	if remote.IsUpstreamFailure(err) {
+		return true
+	}
+	if statusErr, ok := errors.AsType[*config.RemoteStatusError](err); ok {
+		return statusErr.StatusCode >= http.StatusInternalServerError
+	}
+	return false
+}
+
+// repositoryNotFound classifies a getter error as "repository not found":
+// either the typed 404 status from the HTTP getter or helm's plain-text 404.
+func repositoryNotFound(err error) bool {
+	if statusErr, ok := errors.AsType[*config.RemoteStatusError](err); ok {
+		return statusErr.StatusCode == http.StatusNotFound
+	}
+	return strings.HasSuffix(err.Error(), "404 Not Found")
 }
 
 func (r *HelmRemote) GetChart(_ context.Context, chartURL url.URL) ([]byte, error) {
@@ -67,6 +93,9 @@ func (r *HelmRemote) GetChart(_ context.Context, chartURL url.URL) ([]byte, erro
 		}
 		if strings.HasPrefix(err.Error(), "invalid reference:") {
 			return nil, NewRepositoryChartNotFoundError2(chartURL)
+		}
+		if isUpstreamFailure(err) {
+			return nil, remote.NewUnavailableError(chartURL.String(), err)
 		}
 		return nil, err
 	}
