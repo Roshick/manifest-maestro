@@ -27,8 +27,8 @@ github.com/Roshick/go-autumn-synchronization v1.2.3 h1:4QJVd5xpoWO88u61StZFtob+x
 github.com/Roshick/go-autumn-synchronization v1.2.3/go.mod h1:j3JDd8sDC3MFpwVYc67g3RBxzZLK1lSLsJwPxtAKJ9A=
 github.com/Roshick/go-autumn-web v1.2.6 h1:o/SDUkTUf/eln58yKM5g6er0lSRMr6psn6LfVpnrz7E=
 github.com/Roshick/go-autumn-web v1.2.6/go.mod h1:4ur7/tXBVVkcVq1YkYTNKeB0PKZtawvvEGAt1Et6qig=
-github.com/Roshick/manifest-maestro-api v1.9.1 h1:9KZpbPAFQDgcrvixynrqgLGia40e67EzlGhCcvlarMk=
-github.com/Roshick/manifest-maestro-api v1.9.1/go.mod h1:9p5AZzUY/2djGqbEpX39gXB1ssR/+x5SFSRJQM3tX7s=
+github.com/Roshick/manifest-maestro-api v1.9.2 h1:5anYZbzgT0RwIIAWm5C8b5c/UzCIW2nqVI06DT8AZqk=
+github.com/Roshick/manifest-maestro-api v1.9.2/go.mod h1:EBaqruEy848CcqO+iFHgM39PXvsSchF186plCZVs31M=
 github.com/StephanHCB/go-autumn-logging v0.4.0 h1:/EC41JJBi1Ao8eFmx4jReokJsbKsRoMoGTaCJZ/Nins=
 github.com/StephanHCB/go-autumn-logging v0.4.0/go.mod h1:dPABYdECU3XrFib03uXbQFVLftUP5c4YaKSineiw37U=
 github.com/ajg/form v1.5.1/go.mod h1:uL1WgH+h2mgNtvBq0339dVnzXdBETtL2LeUXaIv25UY=
