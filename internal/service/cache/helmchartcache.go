@@ -26,7 +26,7 @@ const (
 )
 
 type HelmChartRemote interface {
-	GetChart(context.Context, url.URL) ([]byte, error)
+	GetChart(context.Context, *url.URL) ([]byte, error)
 }
 
 type HelmChartCache struct {
@@ -152,7 +152,7 @@ func (c *HelmChartCache) retrieveChart(
 		aulogging.Logger.Ctx(loadCtx).
 			Info().
 			Printf("cache miss for helm chart with key '%s', retrieving from remote", cacheKey)
-		return c.helmRemote.GetChart(loadCtx, *chartURL)
+		return c.helmRemote.GetChart(loadCtx, chartURL)
 	}, retention)
 	if err != nil {
 		return nil, err

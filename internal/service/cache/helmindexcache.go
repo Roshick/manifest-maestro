@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
@@ -19,7 +20,7 @@ const (
 )
 
 type HelmIndexRemote interface {
-	GetIndex(context.Context, url.URL) ([]byte, error)
+	GetIndex(context.Context, *url.URL) ([]byte, error)
 }
 
 type HelmIndexCache struct {
@@ -45,7 +46,7 @@ func (c *HelmIndexCache) RetrieveIndex(ctx context.Context, repositoryURL string
 		aulogging.Logger.Ctx(loadCtx).
 			Info().
 			Printf("cache miss for helm repository index with key '%s', retrieving from remote", cacheKey)
-		return c.helmRemote.GetIndex(loadCtx, *parsedURL)
+		return c.helmRemote.GetIndex(loadCtx, parsedURL)
 	}, helmIndexRetention)
 	if err != nil {
 		return nil, err
@@ -87,15 +88,15 @@ func (c *HelmIndexCache) parseIndex(data []byte) (*repo.IndexFile, error) {
 	}
 
 	for name, cvs := range index.Entries {
-		for idx := len(cvs) - 1; idx >= 0; idx-- {
-			if cvs[idx] == nil {
+		for idx, cv := range slices.Backward(cvs) {
+			if cv == nil {
 				cvs = append(cvs[:idx], cvs[idx+1:]...)
 				continue
 			}
-			if cvs[idx].APIVersion == "" {
-				cvs[idx].APIVersion = repo.APIVersionV1
+			if cv.APIVersion == "" {
+				cv.APIVersion = repo.APIVersionV1
 			}
-			if err := cvs[idx].Validate(); err != nil {
+			if err := cv.Validate(); err != nil {
 				cvs = append(cvs[:idx], cvs[idx+1:]...)
 			}
 		}
