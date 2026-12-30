@@ -159,7 +159,7 @@ func parseHelmHostProviders(raw string) (HelmHostProviders, error) {
 	}
 	helmHostProviders := make(map[string]getter.Providers)
 	for host, r := range raws {
-		providers := make(getter.Providers, 0, len(raws))
+		providers := make(getter.Providers, 0, len(r))
 		for i, p := range r {
 			ptype := strings.ToLower(strings.TrimSpace(p.Type))
 			if ptype == "" {
