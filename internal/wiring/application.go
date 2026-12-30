@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
@@ -16,7 +17,9 @@ import (
 	"go.opentelemetry.io/otel/exporters/prometheus"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/metric"
+	sdkresource "go.opentelemetry.io/otel/sdk/resource"
 	"go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.34.0"
 
 	"github.com/Roshick/manifest-maestro/internal/client"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
@@ -37,6 +40,10 @@ import (
 const (
 	redisOperationTimeout = 3 * time.Second
 	redisCooldown         = 30 * time.Second
+
+	// telemetryShutdownTimeout bounds the flush of buffered metrics and spans
+	// during teardown.
+	telemetryShutdownTimeout = 10 * time.Second
 )
 
 type Clock interface {
@@ -116,9 +123,7 @@ func (a *Application) Create(ctx context.Context) error {
 	if err := a.loadApplicationConfig(ctx); err != nil {
 		return fmt.Errorf("failed to load application config: %w", err)
 	}
-	if err := a.setupTelemetry(ctx); err != nil {
-		return fmt.Errorf("failed to set up telemetry: %w", err)
-	}
+	a.setupTelemetry(ctx)
 
 	// repositories (outgoing connectors)
 	if err := a.createGitHub(ctx); err != nil {
@@ -160,6 +165,13 @@ func (a *Application) Create(ctx context.Context) error {
 func (a *Application) Teardown(ctx context.Context, cancel context.CancelFunc) {
 	defer cancel()
 
+	// Teardown usually runs after the caller's context has been cancelled
+	// (the signal handler cancels it before the deferred teardown), and
+	// providers need a live context to flush their buffered signals. Detach
+	// from the cancelled tree and bound the shutdown with a timeout.
+	ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), telemetryShutdownTimeout)
+	defer cancel()
+
 	if a.MeterProvider != nil {
 		if err := a.MeterProvider.Shutdown(ctx); err != nil {
 			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to shut down meter provider")
@@ -167,13 +179,10 @@ func (a *Application) Teardown(ctx context.Context, cancel context.CancelFunc) {
 	}
 
 	if a.TracerProvider != nil {
+		// TracerProvider.Shutdown flushes buffered spans and shuts down the
+		// registered exporters, so the traces exporter needs no separate shutdown.
 		if err := a.TracerProvider.Shutdown(ctx); err != nil {
 			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to shut down tracer provider")
-		}
-	}
-	if a.TracesExporter != nil {
-		if err := a.TracesExporter.Shutdown(ctx); err != nil {
-			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("failed to shut down traces exporter")
 		}
 	}
 }
@@ -228,41 +237,54 @@ func (a *Application) loadApplicationConfig(_ context.Context) error {
 	return nil
 }
 
-func (a *Application) setupTelemetry(ctx context.Context) error {
+// setupTelemetry wires the metrics and tracing providers. Telemetry is
+// best effort: any setup failure is logged as a warning and the application
+// continues without that signal, so a misconfigured or unreachable collector
+// can never take the API down.
+func (a *Application) setupTelemetry(ctx context.Context) {
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{},
+		propagation.Baggage{},
+	))
+
+	otelResource := sdkresource.NewSchemaless(semconv.ServiceNameKey.String(a.ApplicationCfg.ApplicationName))
+
 	if a.MetricsExporter == nil {
 		metricsExporter, err := prometheus.New()
 		if err != nil {
-			return err
+			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).
+				Print("failed to set up prometheus exporter, continuing without metrics")
+			return
 		}
 		a.MetricsExporter = metricsExporter
 	}
 	if a.MeterProvider == nil {
 		a.MeterProvider = metric.NewMeterProvider(
 			metric.WithReader(a.MetricsExporter),
+			metric.WithResource(otelResource),
 		)
 		otel.SetMeterProvider(a.MeterProvider)
 	}
 
+	if strings.EqualFold(a.ApplicationCfg.TracesExporter, config.TracesExporterNone) {
+		return
+	}
 	if a.TracesExporter == nil {
 		tracesExporter, err := otlptracegrpc.New(ctx)
 		if err != nil {
-			return err
+			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).
+				Print("failed to set up otlp trace exporter, continuing without traces")
+			return
 		}
 		a.TracesExporter = tracesExporter
 	}
 	if a.TracerProvider == nil {
 		a.TracerProvider = trace.NewTracerProvider(
 			trace.WithBatcher(a.TracesExporter),
+			trace.WithResource(otelResource),
 		)
 		otel.SetTracerProvider(a.TracerProvider)
 	}
-
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
-		propagation.TraceContext{},
-		propagation.Baggage{},
-	))
-
-	return nil
 }
 
 func (a *Application) createClientFactory(_ context.Context) {

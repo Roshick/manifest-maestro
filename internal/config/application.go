@@ -23,6 +23,13 @@ const (
 	ExitCodeRunFailed     = 30
 )
 
+const (
+	// TracesExporterOTLP exports spans via OTLP/gRPC.
+	TracesExporterOTLP = "otlp"
+	// TracesExporterNone disables tracing.
+	TracesExporterNone = "none"
+)
+
 type SynchronizationMethod int64
 
 const (
@@ -52,6 +59,12 @@ type ApplicationConfig struct {
 	GitHubAppInstallationID int64          `env:"GITHUB_APP_INSTALLATION_ID"`
 	GitHubAppPrivateKey     rsa.PrivateKey `env:"GITHUB_APP_PRIVATE_KEY"`
 
+	// TracesExporter selects the OpenTelemetry trace exporter. TracesExporterOTLP
+	// (default) exports spans via OTLP/gRPC using the standard
+	// OTEL_EXPORTER_OTLP_* environment variables; TracesExporterNone disables
+	// tracing entirely.
+	TracesExporter string `env:"OTEL_TRACES_EXPORTER" envDefault:"otlp"`
+
 	SynchronizationMethod        SynchronizationMethod `env:"SYNCHRONIZATION_METHOD"         envDefault:"MEMORY"`
 	SynchronizationRedisURL      string                `env:"SYNCHRONIZATION_REDIS_URL"`
 	SynchronizationRedisPassword string                `env:"SYNCHRONIZATION_REDIS_PASSWORD"`
@@ -73,6 +86,13 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 	if c.GitHubAppID <= 0 || c.GitHubAppInstallationID <= 0 || c.GitHubAppPrivateKey.N == nil {
 		return fmt.Errorf(
 			"GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY are required for GitHub chart sources",
+		)
+	}
+	exporter := strings.ToLower(c.TracesExporter)
+	if exporter != TracesExporterOTLP && exporter != TracesExporterNone {
+		return fmt.Errorf(
+			"OTEL_TRACES_EXPORTER must be '%s' or '%s', got '%s'",
+			TracesExporterOTLP, TracesExporterNone, c.TracesExporter,
 		)
 	}
 	return nil

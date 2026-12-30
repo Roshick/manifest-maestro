@@ -20,11 +20,12 @@ func encodePrivateKeyPEM(key *rsa.PrivateKey) string {
 }
 
 // The application must refuse to start without GitHub credentials.
+//
+//nolint:paralleltest // t.Setenv forbids t.Parallel, so these env-mutating subtests must stay sequential.
 func TestObtainValuesFromEnv_RequiresGitHubAppConfig(t *testing.T) {
 	t.Setenv("AUTH_BASIC_USERNAME", "user")
 	t.Setenv("AUTH_BASIC_PASSWORD", "secret")
 
-	//nolint:paralleltest // t.Setenv forbids t.Parallel, so these env-mutating subtests must stay sequential.
 	t.Run("missing GitHub config", func(t *testing.T) {
 		cfg := config.NewApplicationConfig()
 		err := cfg.ObtainValuesFromEnv()
@@ -33,13 +34,38 @@ func TestObtainValuesFromEnv_RequiresGitHubAppConfig(t *testing.T) {
 	})
 
 	t.Run("complete GitHub config", func(t *testing.T) {
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		require.NoError(t, err)
-		t.Setenv("GITHUB_APP_ID", "123")
-		t.Setenv("GITHUB_APP_INSTALLATION_ID", "456")
-		t.Setenv("GITHUB_APP_PRIVATE_KEY", encodePrivateKeyPEM(key))
+		setValidGitHubConfig(t)
 
 		cfg := config.NewApplicationConfig()
 		require.NoError(t, cfg.ObtainValuesFromEnv())
 	})
+}
+
+func TestObtainValuesFromEnv_TracesExporterValidation(t *testing.T) {
+	t.Run("invalid value is rejected", func(t *testing.T) {
+		setValidGitHubConfig(t)
+		t.Setenv("OTEL_TRACES_EXPORTER", "kafka")
+
+		cfg := config.NewApplicationConfig()
+		err := cfg.ObtainValuesFromEnv()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "OTEL_TRACES_EXPORTER")
+	})
+
+	t.Run("none is accepted", func(t *testing.T) {
+		setValidGitHubConfig(t)
+		t.Setenv("OTEL_TRACES_EXPORTER", "none")
+
+		cfg := config.NewApplicationConfig()
+		require.NoError(t, cfg.ObtainValuesFromEnv())
+	})
+}
+
+func setValidGitHubConfig(t *testing.T) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	t.Setenv("GITHUB_APP_ID", "123")
+	t.Setenv("GITHUB_APP_INSTALLATION_ID", "456")
+	t.Setenv("GITHUB_APP_PRIVATE_KEY", encodePrivateKeyPEM(key))
 }
