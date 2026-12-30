@@ -2,6 +2,7 @@
 package kustomize
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -348,4 +349,27 @@ data:
 	assert.Equal(t, expectedB, renderManifestsJSON(t, shared, kustomizationB))
 	assert.Equal(t, expectedA, renderManifestsJSON(t, shared, kustomizationA))
 	assert.Equal(t, expectedB, renderManifestsJSON(t, shared, kustomizationB))
+}
+
+func TestKustomizationRenderer_Render_CancelledContext(t *testing.T) {
+	t.Parallel()
+	kustomization := newTestKustomization(t, map[string]string{
+		"kustomization.yaml": `resources:
+  - deployment.yaml
+`,
+		"deployment.yaml": `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-deployment
+`,
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	renderer := NewKustomizationRenderer()
+	_, err := renderer.Render(ctx, kustomization, nil)
+	var renderErr *KustomizationRenderError
+	require.ErrorAs(t, err, &renderErr)
+	require.ErrorIs(t, err, context.Canceled)
 }

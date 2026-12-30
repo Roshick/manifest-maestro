@@ -50,11 +50,19 @@ func newRedirectSafeHTTPGetter(username, password string) *redirectSafeHTTPGette
 	}
 }
 
-// Get fetches the content of href and returns the response body. Redirects are
-// followed at most maxRedirectCount times and only if the redirect target keeps the
-// scheme and host of the previous request.
-func (g *redirectSafeHTTPGetter) Get(href string, _ ...getter.Option) (*bytes.Buffer, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, href, http.NoBody)
+// Get fetches the content of href without a caller context. Prefer
+// [redirectSafeHTTPGetter.GetWithContext] so request cancellation and deadlines
+// reach the in-flight HTTP fetch.
+func (g *redirectSafeHTTPGetter) Get(href string, opts ...getter.Option) (*bytes.Buffer, error) {
+	return g.GetWithContext(context.Background(), href, opts...)
+}
+
+// GetWithContext fetches the content of href, aborting when ctx is cancelled
+// or its deadline passes. Redirects are followed at most maxRedirectCount
+// times and only if the redirect target keeps the scheme and host of the
+// previous request.
+func (g *redirectSafeHTTPGetter) GetWithContext(ctx context.Context, href string, _ ...getter.Option) (*bytes.Buffer, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, href, http.NoBody)
 	if err != nil {
 		return nil, err
 	}

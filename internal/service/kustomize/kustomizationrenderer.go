@@ -41,8 +41,12 @@ func (k *KustomizationRenderer) Render(
 	return manifest, nil
 }
 
+// render honors ctx cooperatively: krusty.Kustomizer does not accept a
+// context, so cancellation is checked between the steps that do work (the
+// injection loop and the build itself) instead of being threaded into
+// kustomize.
 func (k *KustomizationRenderer) render(
-	_ context.Context,
+	ctx context.Context,
 	kustomization *Kustomization,
 	parameters *openapi.KustomizeRenderParameters,
 ) ([]openapi.Manifest, error) {
@@ -52,6 +56,9 @@ func (k *KustomizationRenderer) render(
 	}
 
 	for _, injection := range actualParameters.ManifestInjections {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if err := validateInjectionFileName(injection.FileName, kustomization.fileSystem.Separator); err != nil {
 			return nil, err
 		}
@@ -74,6 +81,9 @@ func (k *KustomizationRenderer) render(
 		return nil, err
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	manifests, err := k.kustomizer.Run(kustomization.fileSystem, kustomization.targetPath)
 	if err != nil {
 		return nil, err

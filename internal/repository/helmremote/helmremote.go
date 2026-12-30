@@ -1,6 +1,7 @@
 package helmremote
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,8 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+
+	"helm.sh/helm/v4/pkg/getter"
 
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote/errcode"
@@ -24,7 +27,7 @@ func New(hostProviders config.HelmHostProviders) *HelmRemote {
 	return &HelmRemote{hostProviders: hostProviders}
 }
 
-func (r *HelmRemote) GetIndex(_ context.Context, repositoryURL url.URL) ([]byte, error) {
+func (r *HelmRemote) GetIndex(ctx context.Context, repositoryURL url.URL) ([]byte, error) {
 	if repositoryURL.Scheme != "http" && repositoryURL.Scheme != "https" {
 		return nil, fmt.Errorf("unsupported scheme: %s", repositoryURL.Scheme)
 	}
@@ -41,7 +44,7 @@ func (r *HelmRemote) GetIndex(_ context.Context, repositoryURL url.URL) ([]byte,
 
 	indexURL := repositoryURL
 	indexURL.Path = filepath.Join(repositoryURL.Path, "index.yaml")
-	chartBuffer, err := urlGetter.Get(indexURL.String())
+	chartBuffer, err := fetch(ctx, urlGetter, indexURL.String())
 	if err != nil {
 		if repositoryNotFound(err) {
 			return nil, NewRepositoryNotFoundError2(repositoryURL)
@@ -100,7 +103,7 @@ func repositoryNotFound(err error) bool {
 	return strings.HasSuffix(err.Error(), "404 Not Found")
 }
 
-func (r *HelmRemote) GetChart(_ context.Context, chartURL url.URL) ([]byte, error) {
+func (r *HelmRemote) GetChart(ctx context.Context, chartURL url.URL) ([]byte, error) {
 	providers, ok := r.hostProviders[chartURL.Host]
 	if !ok {
 		return nil, NewMissingProviderError(chartURL)
@@ -111,7 +114,7 @@ func (r *HelmRemote) GetChart(_ context.Context, chartURL url.URL) ([]byte, erro
 		return nil, NewMissingProviderError(chartURL)
 	}
 
-	chartBuffer, err := urlGetter.Get(chartURL.String())
+	chartBuffer, err := fetch(ctx, urlGetter, chartURL.String())
 	if err != nil {
 		// Check upstream failures first: oras wraps transport-level errors
 		// (timeouts, connection resets, 5xx answers) in *oras.CopyError too,
@@ -126,6 +129,21 @@ func (r *HelmRemote) GetChart(_ context.Context, chartURL url.URL) ([]byte, erro
 	}
 
 	return chartBuffer.Bytes(), nil
+}
+
+// contextGetter is implemented by getters that honor a caller context, so
+// request cancellation and deadlines abort the in-flight fetch. helm's own
+// getters (e.g. the OCI getter) do not accept contexts and fall back to Get.
+type contextGetter interface {
+	GetWithContext(ctx context.Context, href string, opts ...getter.Option) (*bytes.Buffer, error)
+}
+
+// fetch calls the getter, preferring its context-aware variant when it has one.
+func fetch(ctx context.Context, g getter.Getter, href string) (*bytes.Buffer, error) {
+	if contextGetterImpl, ok := g.(contextGetter); ok {
+		return contextGetterImpl.GetWithContext(ctx, href)
+	}
+	return g.Get(href)
 }
 
 func (r *HelmRemote) Write(_ []byte) (int, error) {

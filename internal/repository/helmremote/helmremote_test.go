@@ -186,3 +186,54 @@ func TestGetChart_ErrorClassification(t *testing.T) {
 		require.EqualError(t, err, "something odd")
 	})
 }
+
+// ctxStubGetter records whether the caller context reached the getter and
+// fails fast when it is already cancelled, standing in for the
+// context-aware HTTP getter.
+type ctxStubGetter struct {
+	stubGetter
+	receivedCtx context.Context
+}
+
+func (g *ctxStubGetter) GetWithContext(ctx context.Context, _ string, _ ...getter.Option) (*bytes.Buffer, error) {
+	g.receivedCtx = ctx
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return g.stubGetter.Get("")
+}
+
+func TestGetChart_PassesCallerContextToContextAwareGetter(t *testing.T) {
+	t.Parallel()
+	stub := &ctxStubGetter{stubGetter: stubGetter{data: []byte("chart-data")}}
+
+	type ctxKey struct{}
+	ctx := context.WithValue(t.Context(), ctxKey{}, "request-42")
+
+	r := newOCIRemote(stub)
+	data, err := r.GetChart(ctx, ociChartURL(t))
+	require.NoError(t, err)
+	require.Equal(t, "chart-data", string(data))
+	require.Equal(t, "request-42", ctx.Value(ctxKey{}), "the caller context must reach the getter")
+	require.Same(t, ctx, stub.receivedCtx)
+}
+
+func TestGetChart_CancelledContextAbortsContextAwareGetter(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	r := newOCIRemote(&ctxStubGetter{stubGetter: stubGetter{data: []byte("chart-data")}})
+	_, err := r.GetChart(ctx, ociChartURL(t))
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestGetIndex_PlainGetterStillWorks(t *testing.T) {
+	t.Parallel()
+	// Getters without a context-aware variant (e.g. helm's OCI getter) fall
+	// back to Get, so plain getters keep working.
+	r := newRemote(&stubGetter{data: []byte("index-data")})
+	data, err := r.GetIndex(context.Background(), repositoryURL(t))
+	require.NoError(t, err)
+	require.Equal(t, "index-data", string(data))
+}
