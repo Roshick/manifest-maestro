@@ -37,7 +37,7 @@ func NewHelmIndexCache(helmRemote HelmIndexRemote, indexCache aucache.Cache[[]by
 func (c *HelmIndexCache) RetrieveIndex(ctx context.Context, repositoryURL string) (*repo.IndexFile, error) {
 	parsedURL, err := url.Parse(repositoryURL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse repository url '%s': %w", repositoryURL, err)
+		return nil, NewInvalidHelmRepositoryURLErrorWithCause(repositoryURL, err)
 	}
 
 	cacheKey := c.cacheKey(parsedURL)
@@ -54,7 +54,13 @@ func (c *HelmIndexCache) RetrieveIndex(ctx context.Context, repositoryURL string
 		return nil, fmt.Errorf("cache returned no helm repository index for key '%s'", cacheKey)
 	}
 	aulogging.Logger.Ctx(ctx).Debug().Printf("retrieved helm repository index from cache with key '%s'", cacheKey)
-	return c.parseIndex(*indexBytes)
+	index, err := c.parseIndex(*indexBytes)
+	if err != nil {
+		// The remote served an index we cannot use: an upstream content
+		// failure (502), not a client error.
+		return nil, NewInvalidHelmIndexError(repositoryURL, err)
+	}
+	return index, nil
 }
 
 func (c *HelmIndexCache) cacheKey(repositoryURL *url.URL) string {

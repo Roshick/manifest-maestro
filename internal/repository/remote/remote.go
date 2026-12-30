@@ -8,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // UnavailableError marks a fetch where the remote itself failed to
@@ -16,17 +19,33 @@ import (
 // succeed - this error maps to HTTP 502 in the API error handling.
 type UnavailableError struct {
 	Remote string
-	Reason string
+	err    error
 }
 
-// NewUnavailableError creates a UnavailableError for the given
-// remote, with reason describing what went wrong.
+// NewUnavailableError wraps reason, the underlying transport failure, in a
+// UnavailableError for the given remote. The original error stays reachable
+// via [errors.Unwrap], so callers can still match sentinel errors in it.
 func NewUnavailableError(remote string, reason error) *UnavailableError {
-	return &UnavailableError{Remote: remote, Reason: reason.Error()}
+	return &UnavailableError{Remote: remote, err: reason}
 }
 
 func (e *UnavailableError) Error() string {
-	return fmt.Sprintf("upstream %s failed to respond: %s", e.Remote, e.Reason)
+	return fmt.Sprintf("upstream %s failed to respond: %s", e.Remote, e.err)
+}
+
+// Unwrap returns the underlying transport failure.
+func (e *UnavailableError) Unwrap() error {
+	return e.err
+}
+
+// RecordSpanError marks span as failed when err is non-nil, so remote
+// operations that fail are visible as errors in traces. Pass the address of
+// the named return error so every exit path is covered by a single call.
+func RecordSpanError(span trace.Span, err *error) {
+	if *err != nil {
+		span.RecordError(*err)
+		span.SetStatus(codes.Error, (*err).Error())
+	}
 }
 
 // IsUpstreamFailure classifies err as a remote availability failure. It

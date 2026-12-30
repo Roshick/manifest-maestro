@@ -16,6 +16,7 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
+	"github.com/Roshick/manifest-maestro/internal/utils"
 )
 
 type APIError struct {
@@ -29,12 +30,23 @@ func (e *APIError) Render(_ http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// logLevel is the severity a mapped error is logged at. Client-input errors
+// (4xx caused by the request) are Info so they do not trigger warning-based
+// alerts; problems that need operator attention or an upstream fix are Warn.
+type logLevel int
+
+const (
+	logLevelInfo logLevel = iota
+	logLevelWarn
+)
+
 // errorCase describes how a typed error is rendered: which status code, which
-// title, whether err.Error() may be reflected to the client, and an optional
-// server-side log message for errors that must not be reflected.
+// title, whether err.Error() may be reflected to the client, at which level
+// the error is logged server-side, and the log message.
 type errorCase struct {
 	target     any
 	statusCode int
+	logLevel   logLevel
 	logMsg     string
 	title      string
 	reflected  bool
@@ -45,91 +57,140 @@ type errorCase struct {
 //
 //nolint:gochecknoglobals // immutable lookup table for the error mapping
 var errorCases = []errorCase{
-	// The error types listed with reflected set to true may be described to the client in full.
+	// Errors caused by the request itself are logged at Info so that
+	// warning-based alerting stays quiet about bad client input. Errors that
+	// need operator attention, point at a misconfigured provider, or
+	// describe a failure of an upstream remote are logged at Warn.
 	{
 		target:     new(*config.RedirectPolicyError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelWarn,
+		logMsg:     "helm repository redirect refused",
 		title:      "Helm repository redirect refused",
 		reflected:  true,
 	},
 	{
 		target:     new(*helmremote.RepositoryNotFoundError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "helm repository not found",
 		title:      "Helm repository not found",
 		reflected:  true,
 	},
 	{
 		target:     new(*helmremote.RepositoryChartNotFoundError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "helm chart not found",
 		title:      "Helm repository chart not found",
 		reflected:  true,
 	},
 	{
 		target:     new(*helmremote.MissingProviderError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelWarn,
+		logMsg:     "helm repository provider missing",
 		title:      "Helm repository provider missing",
 		reflected:  true,
 	},
 	{
 		target:     new(*cache.InvalidHelmRepositoryURLError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "helm repository URL invalid",
 		title:      "Helm repository URL invalid",
 		reflected:  true,
 	},
 	{
 		target:     new(*git.RepositoryURLInvalidError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "git repository URL invalid",
 		title:      "Git repository URL invalid",
 		reflected:  true,
 	},
 	{
 		target:     new(*git.RepositoryNotFoundError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "git repository not found",
 		title:      "Git repository not found",
 		reflected:  true,
 	},
 	{
 		target:     new(*git.RepositoryReferenceNotFoundError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "git repository reference not found",
 		title:      "Git repository reference not found",
 		reflected:  true,
 	},
 	{
+		target:     new(*git.AuthenticationError),
+		statusCode: http.StatusBadGateway,
+		logLevel:   logLevelWarn,
+		logMsg:     "git authentication failed",
+		title:      "Git authentication failed",
+	},
+	{
 		target:     new(*git.ReferenceNotACommitHashError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "git repository reference invalid",
 		title:      "Git repository reference invalid",
 		reflected:  true,
 	},
 	{
-		target:     new(*remote.UnavailableError),
-		statusCode: http.StatusBadGateway,
-		logMsg:     "upstream remote failed to respond",
-		title:      "Upstream failed to respond",
+		target:     new(*utils.SourcePathInvalidError),
+		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "git source path invalid",
+		title:      "Git source path invalid",
+		reflected:  true,
 	},
 	{
 		target:     new(*helm.ChartReferenceInvalidError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelInfo,
+		logMsg:     "helm chart reference invalid",
 		title:      "Helm chart reference invalid",
 		reflected:  true,
 	},
-	// The wrapped errors below can contain internal details such as resolved
-	// filesystem paths. Log them server-side and return a generic message to
-	// the client instead of reflecting err.Error().
+	{
+		target:     new(*cache.InvalidHelmIndexError),
+		statusCode: http.StatusBadGateway,
+		logLevel:   logLevelWarn,
+		logMsg:     "helm repository index invalid",
+		title:      "Helm repository index invalid",
+	},
+	{
+		target:     new(*remote.UnavailableError),
+		statusCode: http.StatusBadGateway,
+		logLevel:   logLevelWarn,
+		logMsg:     "upstream remote failed to respond",
+		title:      "Upstream failed to respond",
+	},
+	// The errors below can contain internal details such as resolved
+	// filesystem paths: they are logged server-side and their err.Error() is
+	// not reflected to the client.
 	{
 		target:     new(*helm.ChartBuildError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelWarn,
 		logMsg:     "helm chart build failed",
 		title:      "Failed to build Helm chart",
 	},
 	{
 		target:     new(*helm.ChartRenderError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelWarn,
 		logMsg:     "helm chart render failed",
 		title:      "Failed to render Helm chart",
 	},
 	{
 		target:     new(*kustomize.KustomizationRenderError),
 		statusCode: http.StatusBadRequest,
+		logLevel:   logLevelWarn,
 		logMsg:     "kustomize render failed",
 		title:      "Failed to render Kustomize kustomization",
 	},
@@ -146,8 +207,11 @@ func handleErrorWrapped(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		if !errors.As(err, ec.target) {
 			continue
 		}
-		if ec.logMsg != "" {
-			aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("%s", ec.logMsg)
+		log := aulogging.Logger.Ctx(ctx)
+		if ec.logLevel == logLevelWarn {
+			log.Warn().WithErr(err).Printf("%s", ec.logMsg)
+		} else {
+			log.Info().WithErr(err).Printf("%s", ec.logMsg)
 		}
 		return renderError(w, r, ec.statusCode, ec.title, ec.reflected, err)
 	}

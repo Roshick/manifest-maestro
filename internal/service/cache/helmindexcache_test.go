@@ -246,3 +246,31 @@ func TestHelmIndexCache_ParseIndex_MissingAPIVersion(t *testing.T) {
 	_, err := indexCache.parseIndex([]byte(`entries: {}`))
 	assert.Error(t, err)
 }
+
+func TestHelmIndexCache_RetrieveIndex_InvalidContentBecomesInvalidIndexError(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	for _, content := range []string{"{{{", "", "entries: [unterminated"} {
+		indexMock := helmremotemock.NewIndexMock()
+		indexMock.AddIndex("https://example.com", []byte(content))
+
+		indexCache := NewHelmIndexCache(indexMock, cachemock.New[[]byte]())
+
+		_, err := indexCache.RetrieveIndex(ctx, "https://example.com")
+		var invalidIndexErr *InvalidHelmIndexError
+		require.ErrorAs(t, err, &invalidIndexErr, "content %q", content)
+		require.Contains(t, err.Error(), "https://example.com")
+	}
+}
+
+func TestHelmIndexCache_RetrieveIndex_UnparseableRepositoryURL(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	indexCache := NewHelmIndexCache(helmremotemock.NewIndexMock(), cachemock.New[[]byte]())
+
+	_, err := indexCache.RetrieveIndex(ctx, "https://exa mple.com/\x7f")
+	var invalidURLErr *InvalidHelmRepositoryURLError
+	require.ErrorAs(t, err, &invalidURLErr)
+}

@@ -38,9 +38,11 @@ func TestIsUpstreamFailure(t *testing.T) {
 
 func TestUnavailableErrorMessage(t *testing.T) {
 	t.Parallel()
-	err := remote.NewUnavailableError("oci://example.com/charts", errors.New("read tcp: i/o timeout"))
+	reason := errors.New("read tcp: i/o timeout")
+	err := remote.NewUnavailableError("oci://example.com/charts", reason)
 	require.Equal(t,
 		"upstream oci://example.com/charts failed to respond: read tcp: i/o timeout",
 		err.Error(),
 	)
+	require.ErrorIs(t, err, reason, "the underlying transport failure must stay reachable via Unwrap")
 }

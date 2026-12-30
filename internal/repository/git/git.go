@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
 
@@ -13,11 +14,17 @@ import (
 
 	"github.com/go-git/go-billy/v5/memfs"
 	"github.com/go-git/go-git/v5/storage/memory"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/go-git/go-git/v5"
 	gitConfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 )
+
+//nolint:gochecknoglobals // package-level tracer, safe for concurrent use
+var tracer = otel.Tracer("github.com/Roshick/manifest-maestro/internal/repository/git")
 
 type AuthProviderFn func(context.Context) (transport.AuthMethod, error)
 
@@ -54,7 +61,22 @@ func New(
 	return g, nil
 }
 
-func (g *Git) RemoteReferences(ctx context.Context, repositoryURL string) ([]*plumbing.Reference, error) {
+func (g *Git) RemoteReferences(
+	ctx context.Context,
+	repositoryURL string,
+) ([]*plumbing.Reference, error) {
+	ctx, span := tracer.Start(ctx, "git.list-references",
+		trace.WithAttributes(attribute.String("git.repository_url", repositoryURL)))
+	defer span.End()
+	references, err := g.remoteReferences(ctx, repositoryURL)
+	remote.RecordSpanError(span, &err)
+	return references, err
+}
+
+func (g *Git) remoteReferences(
+	ctx context.Context,
+	repositoryURL string,
+) ([]*plumbing.Reference, error) {
 	repositoryURL, err := g.resolveURL(repositoryURL)
 	if err != nil {
 		return nil, err
@@ -74,18 +96,31 @@ func (g *Git) RemoteReferences(ctx context.Context, repositoryURL string) ([]*pl
 		Auth: auth,
 	})
 	if err != nil {
-		if isRepositoryNotAccessible(err) {
-			return nil, NewRepositoryNotFoundError(repositoryURL)
-		}
-		if remote.IsUpstreamFailure(err) {
-			return nil, remote.NewUnavailableError(repositoryURL, err)
-		}
-		return nil, err
+		return nil, classifyRemoteError(err, repositoryURL)
 	}
 	return references, nil
 }
 
-func (g *Git) CloneCommit(ctx context.Context, repositoryURL string, reference string) (*git.Repository, error) {
+func (g *Git) CloneCommit(
+	ctx context.Context,
+	repositoryURL string,
+	reference string,
+) (*git.Repository, error) {
+	ctx, span := tracer.Start(ctx, "git.clone-commit", trace.WithAttributes(
+		attribute.String("git.repository_url", repositoryURL),
+		attribute.String("git.reference", reference),
+	))
+	defer span.End()
+	repo, err := g.cloneCommit(ctx, repositoryURL, reference)
+	remote.RecordSpanError(span, &err)
+	return repo, err
+}
+
+func (g *Git) cloneCommit(
+	ctx context.Context,
+	repositoryURL string,
+	reference string,
+) (*git.Repository, error) {
 	repositoryURL, err := g.resolveURL(repositoryURL)
 	if err != nil {
 		return nil, err
@@ -118,13 +153,16 @@ func (g *Git) CloneCommit(ctx context.Context, repositoryURL string, reference s
 		RefSpecs: []gitConfig.RefSpec{gitConfig.RefSpec(refSpec)},
 		Depth:    1,
 	}); err != nil {
-		if isRepositoryNotAccessible(err) {
-			return nil, NewRepositoryNotFoundError(repositoryURL)
-		}
-		if remote.IsUpstreamFailure(err) {
+		if errors.Is(err, git.ErrExactSHA1NotSupported) {
+			// The remote cannot serve fetches by exact object hash at all.
+			// The requested hash may well exist, so this is a capability
+			// problem of the remote, not bad client input.
 			return nil, remote.NewUnavailableError(repositoryURL, err)
 		}
-		return nil, err
+		if isCommitHashNotFound(err) {
+			return nil, NewRepositoryReferenceNotFoundError(repositoryURL, reference)
+		}
+		return nil, classifyRemoteError(err, repositoryURL)
 	}
 
 	tree, err := repo.Worktree()
@@ -176,4 +214,35 @@ func isRepositoryNotAccessible(err error) bool {
 		errors.Is(err, transport.ErrAuthenticationRequired) ||
 		errors.Is(err, transport.ErrAuthorizationFailed) ||
 		errors.Is(err, transport.ErrEmptyRemoteRepository)
+}
+
+// classifyRemoteError maps a go-git remote failure (listing or fetching) onto
+// the typed errors the API layer understands: refused credentials, unknown
+// repositories, transport-level failures and unclassified errors.
+func classifyRemoteError(err error, repositoryURL string) error {
+	if errors.Is(err, transport.ErrAuthenticationRequired) ||
+		errors.Is(err, transport.ErrAuthorizationFailed) {
+		return NewAuthenticationError(repositoryURL, err)
+	}
+	if isRepositoryNotAccessible(err) {
+		return NewRepositoryNotFoundError(repositoryURL)
+	}
+	if remote.IsUpstreamFailure(err) {
+		return remote.NewUnavailableError(repositoryURL, err)
+	}
+	return err
+}
+
+// isCommitHashNotFound reports whether a fetch of an exact commit hash failed
+// because the remote does not know the object. go-git passes the refusal text
+// of the remote server through (GitHub: "server does not allow request for
+// unadvertised object"; other git servers: "no such remote ref"), so this
+// matches on those messages in addition to go-git's own no-match error.
+func isCommitHashNotFound(err error) bool {
+	if _, ok := errors.AsType[git.NoMatchingRefSpecError](err); ok {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "unadvertised object") ||
+		strings.Contains(msg, "no such remote ref")
 }

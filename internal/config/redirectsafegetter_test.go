@@ -2,12 +2,14 @@
 package config
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -131,4 +133,34 @@ func TestRedirectSafeHTTPGetter_Get(t *testing.T) {
 		require.Equal(t, defaultMaxResponseSize, newRedirectSafeHTTPGetter("", "").maxResponseSize)
 		require.Less(t, defaultMaxResponseSize, int64(getter.DefaultMaxHTTPResponseSize))
 	})
+}
+
+func TestRedirectSafeHTTPGetter_GetWithContext_AbortsOnCancellation(t *testing.T) {
+	t.Parallel()
+
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release // hold the response until the test is done with it
+		_, _ = w.Write([]byte("chart-bytes"))
+	}))
+	// LIFO: unblock the handler first, then close the server.
+	defer close(release)
+	defer srv.Close()
+
+	g := newRedirectSafeHTTPGetter("", "")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	fetchDone := make(chan error, 1)
+	go func() {
+		_, err := g.GetWithContext(ctx, srv.URL)
+		fetchDone <- err
+	}()
+
+	cancel()
+	select {
+	case err := <-fetchDone:
+		require.ErrorIs(t, err, context.Canceled, "a cancelled context must abort the in-flight fetch")
+	case <-time.After(5 * time.Second):
+		t.Fatal("GetWithContext did not return after context cancellation")
+	}
 }
