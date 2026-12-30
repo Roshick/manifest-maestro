@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -21,8 +22,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/riandyrn/otelchi"
-
-	"github.com/Roshick/manifest-maestro/internal/config"
 )
 
 type Controller interface {
@@ -141,18 +140,27 @@ func (s *Server) NewServer(ctx context.Context, address string, router http.Hand
 	}
 }
 
+// ErrDirtyShutdown is returned by Run when the server failed to shut down
+// gracefully within the grace period: in-flight requests were abandoned.
+var ErrDirtyShutdown = errors.New("dirty shutdown")
+
 func (s *Server) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sig)
 
 	srvPrimary := s.CreatePrimaryServer(ctx)
 
-	//nolint:gosec // the shutdown goroutine derives its timeout from context.Background on purpose: the parent ctx is cancelled by this goroutine's own defer cancel(), so graceful shutdown must not inherit it
+	// shutdownErr receives the outcome of the graceful shutdown so Run can
+	// report it to the caller instead of terminating the process here: the
+	// caller's deferred teardown still has to run to flush buffered telemetry.
+	shutdownErr := make(chan error, 1)
+	//nolint:gosec // the shutdown goroutine derives its timeout from context.Background on purpose: the server ctx is cancelled once Run returns, so the grace period must not inherit it
 	go func() {
 		<-sig // wait for signal notification
-		defer cancel()
 		aulogging.Logger.Ctx(ctx).Debug().Print("stopping services now")
 
 		tCtx, tCancel := context.WithTimeout(context.Background(), s.shutdownGracePeriod)
@@ -161,13 +169,20 @@ func (s *Server) Run(ctx context.Context) error {
 		if err := srvPrimary.Shutdown(tCtx); err != nil {
 			aulogging.Logger.NoCtx().Error().WithErr(err).
 				Printf("failed to shut down primary http web gracefully within %f seconds: %s", s.shutdownGracePeriod.Seconds(), err.Error())
-			// this is not perfect, but we need to terminate the entire process because we've trapped sigterm
-			os.Exit(config.ExitCodeDirtyShutdown)
+			shutdownErr <- fmt.Errorf("%w: %w", ErrDirtyShutdown, err)
+			return
 		}
+		shutdownErr <- nil
 	}()
 
 	if err := s.StartPrimaryServer(ctx, srvPrimary); err != nil {
 		aulogging.Logger.Ctx(ctx).Error().WithErr(err).Print("failed to start primary server. BAILING OUT")
+		return err
+	}
+
+	// The server stopped, which only happens through the shutdown goroutine
+	// above; wait for its outcome.
+	if err := <-shutdownErr; err != nil {
 		return err
 	}
 

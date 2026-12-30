@@ -3,6 +3,7 @@ package wiring
 import (
 	"context"
 	"crypto/rsa"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -200,6 +201,11 @@ func (a *Application) Run() int {
 
 	if err := a.Server.Run(ctx); err != nil {
 		aulogging.Logger.Ctx(ctx).Error().WithErr(err).Printf("failed to run application")
+		// A dirty shutdown abandons in-flight requests; report it with its
+		// own exit code instead of the generic run failure.
+		if errors.Is(err, web.ErrDirtyShutdown) {
+			return config.ExitCodeDirtyShutdown
+		}
 		return config.ExitCodeRunFailed
 	}
 
