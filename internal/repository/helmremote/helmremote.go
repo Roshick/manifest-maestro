@@ -33,7 +33,7 @@ func New(hostProviders config.HelmHostProviders) *HelmRemote {
 	return &HelmRemote{hostProviders: hostProviders}
 }
 
-func (r *HelmRemote) GetIndex(ctx context.Context, repositoryURL url.URL) ([]byte, error) {
+func (r *HelmRemote) GetIndex(ctx context.Context, repositoryURL *url.URL) ([]byte, error) {
 	ctx, span := tracer.Start(ctx, "helmremote.get-index",
 		trace.WithAttributes(attribute.String("helm.repository_url", repositoryURL.String())))
 	defer span.End()
@@ -42,7 +42,7 @@ func (r *HelmRemote) GetIndex(ctx context.Context, repositoryURL url.URL) ([]byt
 	return indexBytes, err
 }
 
-func (r *HelmRemote) getIndex(ctx context.Context, repositoryURL url.URL) ([]byte, error) {
+func (r *HelmRemote) getIndex(ctx context.Context, repositoryURL *url.URL) ([]byte, error) {
 	if repositoryURL.Scheme != "http" && repositoryURL.Scheme != "https" {
 		return nil, fmt.Errorf("unsupported scheme: %s", repositoryURL.Scheme)
 	}
@@ -57,7 +57,7 @@ func (r *HelmRemote) getIndex(ctx context.Context, repositoryURL url.URL) ([]byt
 		return nil, NewMissingProviderError(repositoryURL)
 	}
 
-	indexURL := repositoryURL
+	indexURL := repositoryURL.Clone()
 	indexURL.Path = filepath.Join(repositoryURL.Path, "index.yaml")
 	chartBuffer, err := fetch(ctx, urlGetter, indexURL.String())
 	if err != nil {
@@ -118,7 +118,7 @@ func repositoryNotFound(err error) bool {
 	return strings.HasSuffix(err.Error(), "404 Not Found")
 }
 
-func (r *HelmRemote) GetChart(ctx context.Context, chartURL url.URL) ([]byte, error) {
+func (r *HelmRemote) GetChart(ctx context.Context, chartURL *url.URL) ([]byte, error) {
 	ctx, span := tracer.Start(ctx, "helmremote.get-chart",
 		trace.WithAttributes(attribute.String("helm.chart_url", chartURL.String())))
 	defer span.End()
@@ -127,7 +127,7 @@ func (r *HelmRemote) GetChart(ctx context.Context, chartURL url.URL) ([]byte, er
 	return chartBytes, err
 }
 
-func (r *HelmRemote) getChart(ctx context.Context, chartURL url.URL) ([]byte, error) {
+func (r *HelmRemote) getChart(ctx context.Context, chartURL *url.URL) ([]byte, error) {
 	providers, ok := r.hostProviders[chartURL.Host]
 	if !ok {
 		return nil, NewMissingProviderError(chartURL)

@@ -15,7 +15,7 @@ func NewRepositoryNotFoundError(repositoryURL string) *RepositoryNotFoundError {
 	}
 }
 
-func NewRepositoryNotFoundError2(repositoryURL url.URL) *RepositoryNotFoundError {
+func NewRepositoryNotFoundError2(repositoryURL *url.URL) *RepositoryNotFoundError {
 	return &RepositoryNotFoundError{
 		repositoryURL: repositoryURL.String(),
 	}
@@ -39,7 +39,7 @@ func NewRepositoryChartNotFoundError(
 	}
 }
 
-func NewRepositoryChartNotFoundError2(chartURL url.URL) *RepositoryChartNotFoundError {
+func NewRepositoryChartNotFoundError2(chartURL *url.URL) *RepositoryChartNotFoundError {
 	return &RepositoryChartNotFoundError{
 		chartURL: chartURL.String(),
 	}
@@ -55,7 +55,7 @@ type MissingProviderError struct {
 }
 
 func NewMissingProviderError(
-	chartURL url.URL,
+	chartURL *url.URL,
 ) *MissingProviderError {
 	return &MissingProviderError{
 		host:   chartURL.Host,

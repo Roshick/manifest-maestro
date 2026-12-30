@@ -51,11 +51,11 @@ func newRemote(getterImpl getter.Getter) *helmremote.HelmRemote {
 	return helmremote.New(providers)
 }
 
-func repositoryURL(t *testing.T) url.URL {
+func repositoryURL(t *testing.T) *url.URL {
 	t.Helper()
 	u, err := url.Parse("https://charts.example.com/stable")
 	require.NoError(t, err)
-	return *u
+	return u
 }
 
 func TestGetIndex_UpstreamFailures(t *testing.T) {
@@ -119,11 +119,11 @@ func newOCIRemote(getterImpl getter.Getter) *helmremote.HelmRemote {
 	return helmremote.New(providers)
 }
 
-func ociChartURL(t *testing.T) url.URL {
+func ociChartURL(t *testing.T) *url.URL {
 	t.Helper()
 	u, err := url.Parse("oci://charts.example.com/charts/mychart")
 	require.NoError(t, err)
-	return *u
+	return u
 }
 
 func TestGetChart_ErrorClassification(t *testing.T) {

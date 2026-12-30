@@ -33,7 +33,7 @@ func (m *ChartMock) AddChart(chartURL string, data []byte) {
 	m.charts[chartURL] = data
 }
 
-func (m *ChartMock) GetChart(_ context.Context, chartURL url.URL) ([]byte, error) {
+func (m *ChartMock) GetChart(_ context.Context, chartURL *url.URL) ([]byte, error) {
 	m.GetChartCallCount.Add(1)
 	if m.FailWith != nil {
 		return nil, m.FailWith
@@ -74,7 +74,7 @@ func (m *IndexMock) AddIndex(repoURL string, data []byte) {
 	m.indexes[repoURL] = data
 }
 
-func (m *IndexMock) GetIndex(_ context.Context, repoURL url.URL) ([]byte, error) {
+func (m *IndexMock) GetIndex(_ context.Context, repoURL *url.URL) ([]byte, error) {
 	m.GetIndexCallCount.Add(1)
 	if m.FailWith != nil {
 		return nil, m.FailWith

@@ -38,7 +38,7 @@ func newBlockingHelmRemote(indexData, chartData []byte) *blockingHelmRemote {
 	}
 }
 
-func (r *blockingHelmRemote) GetIndex(ctx context.Context, _ url.URL) ([]byte, error) {
+func (r *blockingHelmRemote) GetIndex(ctx context.Context, _ *url.URL) ([]byte, error) {
 	r.indexCalls.Add(1)
 	if err := r.wait(ctx); err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func (r *blockingHelmRemote) GetIndex(ctx context.Context, _ url.URL) ([]byte, e
 	return r.indexData, nil
 }
 
-func (r *blockingHelmRemote) GetChart(ctx context.Context, _ url.URL) ([]byte, error) {
+func (r *blockingHelmRemote) GetChart(ctx context.Context, _ *url.URL) ([]byte, error) {
 	r.chartCalls.Add(1)
 	if err := r.wait(ctx); err != nil {
 		return nil, err
