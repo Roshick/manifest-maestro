@@ -61,6 +61,26 @@ func TestObtainValuesFromEnv_TracesExporterValidation(t *testing.T) {
 	})
 }
 
+//
+//nolint:paralleltest // subtests use t.Setenv, which forbids t.Parallel
+func TestObtainValuesFromEnv_EnableProfiler(t *testing.T) {
+	setValidGitHubConfig(t)
+
+	t.Run("disabled by default", func(t *testing.T) {
+		cfg := config.NewApplicationConfig()
+		require.NoError(t, cfg.ObtainValuesFromEnv())
+		require.False(t, cfg.EnableProfiler)
+	})
+
+	t.Run("enabled via env", func(t *testing.T) {
+		t.Setenv("ENABLE_PROFILER", "true")
+
+		cfg := config.NewApplicationConfig()
+		require.NoError(t, cfg.ObtainValuesFromEnv())
+		require.True(t, cfg.EnableProfiler)
+	})
+}
+
 func setValidGitHubConfig(t *testing.T) {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)

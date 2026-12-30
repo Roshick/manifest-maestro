@@ -409,7 +409,12 @@ func (a *Application) createMetricsController(_ context.Context) {
 }
 
 func (a *Application) createProfilerController(_ context.Context) {
-	a.ProfilerCtl = controller.NewProfilerController()
+	// The profiler exposes runtime internals and can be abused for resource
+	// exhaustion, so it is only wired up when explicitly enabled; the field
+	// stays nil otherwise and createServer skips nil controllers.
+	if a.ApplicationCfg.EnableProfiler {
+		a.ProfilerCtl = controller.NewProfilerController()
+	}
 }
 
 func (a *Application) createV1Controller(_ context.Context) {
@@ -424,11 +429,18 @@ func (a *Application) createV1Controller(_ context.Context) {
 
 func (a *Application) createServer(ctx context.Context) error {
 	if a.Server == nil {
+		var controllers []web.Controller
+		controllers = append(controllers, a.HealthCtl, a.SwaggerCtl, a.MetricsCtl)
+		if a.ProfilerCtl != nil {
+			controllers = append(controllers, a.ProfilerCtl)
+		}
+		controllers = append(controllers, a.V1Ctl)
+
 		server, err := web.NewServer(ctx,
 			a.ApplicationCfg.ServerAddress, a.ApplicationCfg.ServerPrimaryPort,
 			a.ApplicationCfg.ApplicationName,
 			a.ApplicationCfg.ServerMaxConcurrentRequests,
-			a.HealthCtl, a.SwaggerCtl, a.MetricsCtl, a.ProfilerCtl, a.V1Ctl,
+			controllers...,
 		)
 		if err != nil {
 			return err

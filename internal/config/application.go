@@ -50,6 +50,13 @@ type ApplicationConfig struct {
 	// being queued, which prevents resource exhaustion. Must be at least 1.
 	ServerMaxConcurrentRequests int `env:"SERVER_MAX_CONCURRENT_REQUESTS" envDefault:"128"`
 
+	// EnableProfiler exposes Go's runtime profiling endpoints under /debug.
+	// It is disabled by default because the profiler discloses runtime
+	// internals and heavy profiling sessions can be used to exhaust CPU and
+	// memory; enable it only in environments where /debug is not publicly
+	// reachable.
+	EnableProfiler bool `env:"ENABLE_PROFILER" envDefault:"false"`
+
 	HelmDefaultReleaseName           string            `env:"HELM_DEFAULT_RELEASE_NAME"            envDefault:"RELEASE-NAME"`
 	HelmDefaultKubernetesNamespace   string            `env:"HELM_DEFAULT_KUBERNETES_NAMESPACE"    envDefault:"default"`
 	HelmDefaultKubernetesAPIVersions []string          `env:"HELM_DEFAULT_KUBERNETES_API_VERSIONS" envDefault:"[]"`
