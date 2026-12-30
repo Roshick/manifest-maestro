@@ -61,8 +61,14 @@ func (f *Factory) NewHTTPClient(clientName string, opts *HTTPClientOptions) (*ht
 	rt = metrics.NewRequestMetricsTransport(rt, clientName, nil)
 	// log every retry
 	rt = logging.NewRequestLoggerTransport(rt, nil)
-	// retry
-	retryFn := rehttp.RetryAll(rehttp.RetryStatusInterval(500, 600), rehttp.RetryMaxRetries(3))
+	// retry only idempotent requests: retrying a mutating request (e.g. POST)
+	// after a 5xx can duplicate the operation, because a 5xx response is
+	// ambiguous and the first attempt may have succeeded server-side
+	retryFn := rehttp.RetryAll(
+		rehttp.RetryStatusInterval(500, 600),
+		rehttp.RetryMaxRetries(3),
+		rehttp.RetryHTTPMethods(http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace),
+	)
 	delayFn := rehttp.ExpJitterDelay(1*time.Second, 10*time.Second)
 	rt = rehttp.NewTransport(rt, retryFn, delayFn)
 	// instrument tracing before retry
@@ -129,8 +135,14 @@ func (f *Factory) NewGitHubClient(
 	rt = metrics.NewRequestMetricsTransport(rt, clientName, nil)
 	// log every retry
 	rt = logging.NewRequestLoggerTransport(rt, nil)
-	// retry
-	retryFn := rehttp.RetryAll(rehttp.RetryStatusInterval(500, 600), rehttp.RetryMaxRetries(3))
+	// retry only idempotent requests: retrying a mutating request (e.g. POST)
+	// after a 5xx can duplicate the operation, because a 5xx response is
+	// ambiguous and the first attempt may have succeeded server-side
+	retryFn := rehttp.RetryAll(
+		rehttp.RetryStatusInterval(500, 600),
+		rehttp.RetryMaxRetries(3),
+		rehttp.RetryHTTPMethods(http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace),
+	)
 	delayFn := rehttp.ExpJitterDelay(1*time.Second, 10*time.Second)
 	rt = rehttp.NewTransport(rt, retryFn, delayFn)
 	// resolve pagination before retry
