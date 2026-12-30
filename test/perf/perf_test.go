@@ -94,7 +94,7 @@ type helmRemote struct {
 	GetIndexCalls atomic.Int64
 }
 
-func (h *helmRemote) GetChart(ctx context.Context, chartURL url.URL) ([]byte, error) {
+func (h *helmRemote) GetChart(ctx context.Context, chartURL *url.URL) ([]byte, error) {
 	h.GetChartCalls.Add(1)
 	if err := sleepContext(ctx, h.latency); err != nil {
 		return nil, err
@@ -105,7 +105,7 @@ func (h *helmRemote) GetChart(ctx context.Context, chartURL url.URL) ([]byte, er
 	return nil, fmt.Errorf("unknown chart %s", chartURL.String())
 }
 
-func (h *helmRemote) GetIndex(ctx context.Context, repositoryURL url.URL) ([]byte, error) {
+func (h *helmRemote) GetIndex(ctx context.Context, repositoryURL *url.URL) ([]byte, error) {
 	h.GetIndexCalls.Add(1)
 	if err := sleepContext(ctx, h.latency); err != nil {
 		return nil, err
