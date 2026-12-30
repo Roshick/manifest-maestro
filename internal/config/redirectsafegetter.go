@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"helm.sh/helm/v4/pkg/getter"
 )
 
@@ -39,7 +40,7 @@ type redirectSafeHTTPGetter struct {
 	maxResponseSize int64
 
 	once      sync.Once
-	transport *http.Transport
+	transport http.RoundTripper
 }
 
 func newRedirectSafeHTTPGetter(username, password string) *redirectSafeHTTPGetter {
@@ -61,7 +62,11 @@ func (g *redirectSafeHTTPGetter) Get(href string, opts ...getter.Option) (*bytes
 // or its deadline passes. Redirects are followed at most maxRedirectCount
 // times and only if the redirect target keeps the scheme and host of the
 // previous request.
-func (g *redirectSafeHTTPGetter) GetWithContext(ctx context.Context, href string, _ ...getter.Option) (*bytes.Buffer, error) {
+func (g *redirectSafeHTTPGetter) GetWithContext(
+	ctx context.Context,
+	href string,
+	_ ...getter.Option,
+) (*bytes.Buffer, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, href, http.NoBody)
 	if err != nil {
 		return nil, err
@@ -144,13 +149,16 @@ func sameHostRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func (g *redirectSafeHTTPGetter) sharedTransport() *http.Transport {
+// sharedTransport lazily builds the shared transport, instrumented with
+// OpenTelemetry so every outgoing chart-repo HTTP request gets a client span
+// linked to the caller's trace.
+func (g *redirectSafeHTTPGetter) sharedTransport() http.RoundTripper {
 	g.once.Do(func() {
-		g.transport = &http.Transport{
+		g.transport = otelhttp.NewTransport(&http.Transport{
 			DisableCompression: true,
 			Proxy:              http.ProxyFromEnvironment,
 			TLSClientConfig:    &tls.Config{},
-		}
+		})
 	})
 	return g.transport
 }

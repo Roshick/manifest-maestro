@@ -139,7 +139,7 @@ func TestCloneCommit_ExactSHA1UnsupportedBecomesUnavailable(t *testing.T) {
 	run("commit", "-q", "-m", "init")
 
 	g, err := New(
-		func(_ context.Context) (transport.AuthMethod, error) { return nil, nil },
+		func(_ context.Context) (transport.AuthMethod, error) { return &gothttp.BasicAuth{}, nil },
 		WithURLResolver(func(string) (string, error) { return "file://" + dir, nil }),
 	)
 	require.NoError(t, err)

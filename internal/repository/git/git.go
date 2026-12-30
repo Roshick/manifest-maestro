@@ -14,11 +14,17 @@ import (
 
 	"github.com/go-git/go-billy/v5/memfs"
 	"github.com/go-git/go-git/v5/storage/memory"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/go-git/go-git/v5"
 	gitConfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 )
+
+//nolint:gochecknoglobals // package-level tracer, safe for concurrent use
+var tracer = otel.Tracer("github.com/Roshick/manifest-maestro/internal/repository/git")
 
 type AuthProviderFn func(context.Context) (transport.AuthMethod, error)
 
@@ -55,7 +61,22 @@ func New(
 	return g, nil
 }
 
-func (g *Git) RemoteReferences(ctx context.Context, repositoryURL string) ([]*plumbing.Reference, error) {
+func (g *Git) RemoteReferences(
+	ctx context.Context,
+	repositoryURL string,
+) ([]*plumbing.Reference, error) {
+	ctx, span := tracer.Start(ctx, "git.list-references",
+		trace.WithAttributes(attribute.String("git.repository_url", repositoryURL)))
+	defer span.End()
+	references, err := g.remoteReferences(ctx, repositoryURL)
+	remote.RecordSpanError(span, &err)
+	return references, err
+}
+
+func (g *Git) remoteReferences(
+	ctx context.Context,
+	repositoryURL string,
+) ([]*plumbing.Reference, error) {
 	repositoryURL, err := g.resolveURL(repositoryURL)
 	if err != nil {
 		return nil, err
@@ -80,7 +101,26 @@ func (g *Git) RemoteReferences(ctx context.Context, repositoryURL string) ([]*pl
 	return references, nil
 }
 
-func (g *Git) CloneCommit(ctx context.Context, repositoryURL string, reference string) (*git.Repository, error) {
+func (g *Git) CloneCommit(
+	ctx context.Context,
+	repositoryURL string,
+	reference string,
+) (*git.Repository, error) {
+	ctx, span := tracer.Start(ctx, "git.clone-commit", trace.WithAttributes(
+		attribute.String("git.repository_url", repositoryURL),
+		attribute.String("git.reference", reference),
+	))
+	defer span.End()
+	repo, err := g.cloneCommit(ctx, repositoryURL, reference)
+	remote.RecordSpanError(span, &err)
+	return repo, err
+}
+
+func (g *Git) cloneCommit(
+	ctx context.Context,
+	repositoryURL string,
+	reference string,
+) (*git.Repository, error) {
 	repositoryURL, err := g.resolveURL(repositoryURL)
 	if err != nil {
 		return nil, err
@@ -199,8 +239,7 @@ func classifyRemoteError(err error, repositoryURL string) error {
 // unadvertised object"; other git servers: "no such remote ref"), so this
 // matches on those messages in addition to go-git's own no-match error.
 func isCommitHashNotFound(err error) bool {
-	var noMatch git.NoMatchingRefSpecError
-	if errors.As(err, &noMatch) {
+	if _, ok := errors.AsType[git.NoMatchingRefSpecError](err); ok {
 		return true
 	}
 	msg := err.Error()

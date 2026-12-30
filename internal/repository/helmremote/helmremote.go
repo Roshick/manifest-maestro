@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"helm.sh/helm/v4/pkg/getter"
 
 	"oras.land/oras-go/v2/errdef"
@@ -18,6 +21,9 @@ import (
 	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/remote"
 )
+
+//nolint:gochecknoglobals // package-level tracer, safe for concurrent use
+var tracer = otel.Tracer("github.com/Roshick/manifest-maestro/internal/repository/helmremote")
 
 type HelmRemote struct {
 	hostProviders config.HelmHostProviders
@@ -28,6 +34,15 @@ func New(hostProviders config.HelmHostProviders) *HelmRemote {
 }
 
 func (r *HelmRemote) GetIndex(ctx context.Context, repositoryURL url.URL) ([]byte, error) {
+	ctx, span := tracer.Start(ctx, "helmremote.get-index",
+		trace.WithAttributes(attribute.String("helm.repository_url", repositoryURL.String())))
+	defer span.End()
+	indexBytes, err := r.getIndex(ctx, repositoryURL)
+	remote.RecordSpanError(span, &err)
+	return indexBytes, err
+}
+
+func (r *HelmRemote) getIndex(ctx context.Context, repositoryURL url.URL) ([]byte, error) {
 	if repositoryURL.Scheme != "http" && repositoryURL.Scheme != "https" {
 		return nil, fmt.Errorf("unsupported scheme: %s", repositoryURL.Scheme)
 	}
@@ -104,6 +119,15 @@ func repositoryNotFound(err error) bool {
 }
 
 func (r *HelmRemote) GetChart(ctx context.Context, chartURL url.URL) ([]byte, error) {
+	ctx, span := tracer.Start(ctx, "helmremote.get-chart",
+		trace.WithAttributes(attribute.String("helm.chart_url", chartURL.String())))
+	defer span.End()
+	chartBytes, err := r.getChart(ctx, chartURL)
+	remote.RecordSpanError(span, &err)
+	return chartBytes, err
+}
+
+func (r *HelmRemote) getChart(ctx context.Context, chartURL url.URL) ([]byte, error) {
 	providers, ok := r.hostProviders[chartURL.Host]
 	if !ok {
 		return nil, NewMissingProviderError(chartURL)

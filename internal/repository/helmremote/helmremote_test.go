@@ -11,6 +11,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"helm.sh/helm/v4/pkg/getter"
 	"oras.land/oras-go/v2"
 	"oras.land/oras-go/v2/errdef"
@@ -191,8 +196,13 @@ func TestGetChart_ErrorClassification(t *testing.T) {
 // fails fast when it is already cancelled, standing in for the
 // context-aware HTTP getter.
 type ctxStubGetter struct {
-	stubGetter
+	data []byte
+
 	receivedCtx context.Context
+}
+
+func (g *ctxStubGetter) Get(_ string, _ ...getter.Option) (*bytes.Buffer, error) {
+	return bytes.NewBuffer(g.data), nil
 }
 
 func (g *ctxStubGetter) GetWithContext(ctx context.Context, _ string, _ ...getter.Option) (*bytes.Buffer, error) {
@@ -200,12 +210,12 @@ func (g *ctxStubGetter) GetWithContext(ctx context.Context, _ string, _ ...gette
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return g.stubGetter.Get("")
+	return g.Get("")
 }
 
 func TestGetChart_PassesCallerContextToContextAwareGetter(t *testing.T) {
 	t.Parallel()
-	stub := &ctxStubGetter{stubGetter: stubGetter{data: []byte("chart-data")}}
+	stub := &ctxStubGetter{data: []byte("chart-data")}
 
 	type ctxKey struct{}
 	ctx := context.WithValue(t.Context(), ctxKey{}, "request-42")
@@ -214,8 +224,9 @@ func TestGetChart_PassesCallerContextToContextAwareGetter(t *testing.T) {
 	data, err := r.GetChart(ctx, ociChartURL(t))
 	require.NoError(t, err)
 	require.Equal(t, "chart-data", string(data))
-	require.Equal(t, "request-42", ctx.Value(ctxKey{}), "the caller context must reach the getter")
-	require.Same(t, ctx, stub.receivedCtx)
+	// The value check is the real assertion: the span wrapping around the
+	// caller context makes identity comparison unreliable.
+	require.Equal(t, "request-42", stub.receivedCtx.Value(ctxKey{}), "the caller context must reach the getter")
 }
 
 func TestGetChart_CancelledContextAbortsContextAwareGetter(t *testing.T) {
@@ -223,7 +234,7 @@ func TestGetChart_CancelledContextAbortsContextAwareGetter(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	r := newOCIRemote(&ctxStubGetter{stubGetter: stubGetter{data: []byte("chart-data")}})
+	r := newOCIRemote(&ctxStubGetter{data: []byte("chart-data")})
 	_, err := r.GetChart(ctx, ociChartURL(t))
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -236,4 +247,25 @@ func TestGetIndex_PlainGetterStillWorks(t *testing.T) {
 	data, err := r.GetIndex(context.Background(), repositoryURL(t))
 	require.NoError(t, err)
 	require.Equal(t, "index-data", string(data))
+}
+
+//nolint:paralleltest // swaps the global tracer provider, which other tests may read concurrently
+func TestGetIndex_RecordsSpan(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	previousProvider := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	t.Cleanup(func() { otel.SetTracerProvider(previousProvider) })
+
+	r := newRemote(&stubGetter{data: []byte("index-data")})
+	_, err := r.GetIndex(context.Background(), repositoryURL(t))
+	require.NoError(t, err)
+
+	spans := recorder.Ended()
+	require.Len(t, spans, 1)
+	span := spans[0]
+	require.Equal(t, "helmremote.get-index", span.Name())
+	// Successful spans keep the default (Unset) status; only RecordSpanError
+	// marks failures with an error status.
+	require.Equal(t, codes.Unset, span.Status().Code)
+	require.Contains(t, span.Attributes(), attribute.String("helm.repository_url", "https://charts.example.com/stable"))
 }

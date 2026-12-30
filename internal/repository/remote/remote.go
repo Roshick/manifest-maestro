@@ -8,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // UnavailableError marks a fetch where the remote itself failed to
@@ -33,6 +36,16 @@ func (e *UnavailableError) Error() string {
 // Unwrap returns the underlying transport failure.
 func (e *UnavailableError) Unwrap() error {
 	return e.err
+}
+
+// RecordSpanError marks span as failed when err is non-nil, so remote
+// operations that fail are visible as errors in traces. Pass the address of
+// the named return error so every exit path is covered by a single call.
+func RecordSpanError(span trace.Span, err *error) {
+	if *err != nil {
+		span.RecordError(*err)
+		span.SetStatus(codes.Error, (*err).Error())
+	}
 }
 
 // IsUpstreamFailure classifies err as a remote availability failure. It
