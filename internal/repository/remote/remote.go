@@ -16,17 +16,23 @@ import (
 // succeed - this error maps to HTTP 502 in the API error handling.
 type UnavailableError struct {
 	Remote string
-	Reason string
+	err    error
 }
 
-// NewUnavailableError creates a UnavailableError for the given
-// remote, with reason describing what went wrong.
+// NewUnavailableError wraps reason, the underlying transport failure, in a
+// UnavailableError for the given remote. The original error stays reachable
+// via [errors.Unwrap], so callers can still match sentinel errors in it.
 func NewUnavailableError(remote string, reason error) *UnavailableError {
-	return &UnavailableError{Remote: remote, Reason: reason.Error()}
+	return &UnavailableError{Remote: remote, err: reason}
 }
 
 func (e *UnavailableError) Error() string {
-	return fmt.Sprintf("upstream %s failed to respond: %s", e.Remote, e.Reason)
+	return fmt.Sprintf("upstream %s failed to respond: %s", e.Remote, e.err)
+}
+
+// Unwrap returns the underlying transport failure.
+func (e *UnavailableError) Unwrap() error {
+	return e.err
 }
 
 // IsUpstreamFailure classifies err as a remote availability failure. It

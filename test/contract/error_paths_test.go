@@ -461,11 +461,10 @@ func TestContract_MissingHelmProviderReturnsDocumented400(t *testing.T) {
 	require.Contains(t, string(resp.Body), "Helm repository provider missing")
 }
 
-// TestContract_MalformedIndexContentReturns500 pins the current behavior for
-// upstream repositories that serve unusable index content (empty or invalid
-// YAML): the parse errors are plain errors and fall through to the 500.
-// Revisit if malformed upstream content should be reclassified (e.g. 502).
-func TestContract_MalformedIndexContentReturns500(t *testing.T) {
+// TestContract_MalformedIndexContentReturns502 covers upstream repositories
+// that serve unusable index content (empty or invalid YAML): the content came
+// from the remote, not the client, so it surfaces as the documented 502.
+func TestContract_MalformedIndexContentReturns502(t *testing.T) {
 	t.Parallel()
 	spec := LoadSpec(t)
 
@@ -500,35 +499,56 @@ func TestContract_MalformedIndexContentReturns500(t *testing.T) {
 				`{"reference":{"repositoryURL":"` + helmRepoURL + `","chartName":"mychart","chartVersion":"1.0.0"}}`,
 			)
 			resp := DoRequest(t, h, pathHelmGetChartMetadata, body)
-			require.Equal(t, http.StatusInternalServerError, resp.Code)
+			require.Equal(t, http.StatusBadGateway, resp.Code)
 			require.NoError(t, ValidateResponse(t, spec, pathHelmGetChartMetadata, resp))
-			require.Contains(t, string(resp.Body), "Internal server error")
+			require.Contains(t, string(resp.Body), "Helm repository index invalid")
 		})
 	}
 }
 
-// TestContract_KustomizePathTraversalPinsCurrentBehavior pins the current
-// 500 for git source path validation failures (absolute paths and '..'
-// segments). These checks are plain errors in both providers, so they fall
-// through to the 500 - a known asymmetry, since the rejected input is really
-// client input. Revisit when the checks are promoted to typed 400 errors.
-func TestContract_KustomizePathTraversalPinsCurrentBehavior(t *testing.T) {
+// TestContract_GitSourcePathTraversalReturnsDocumented400 covers git source
+// path validation failures (absolute paths and '..' segments) for both the
+// kustomize and the helm chart provider: the rejected input is client input,
+// so it surfaces as the documented 400 with the validation message as detail.
+func TestContract_GitSourcePathTraversalReturnsDocumented400(t *testing.T) {
 	t.Parallel()
+	spec := LoadSpec(t)
 
-	h := NewContractRouter(t, ContractRouterOptions{
+	kustomizeRouter := NewContractRouter(t, ContractRouterOptions{
 		KustomizationProvider: newKustomizeProviders(t),
 		KustomizationRenderer: kustomize.NewKustomizationRenderer(),
 	})
 
+	// Path validation runs before the git repository cache is touched, so a
+	// chart provider without a git cache still exercises this path.
+	helmRouter := NewContractRouter(t, ContractRouterOptions{
+		HelmChartProvider: helm.NewChartProvider(cache.NewHelmChartCache(
+			helmremote.New(config.HelmHostProviders{}),
+			cache.NewHelmIndexCache(helmremote.New(config.HelmHostProviders{}), cachemock.New[[]byte]()),
+			cachemock.New[[]byte](),
+		), nil),
+	})
+
 	for _, path := range []string{"../outside", "/etc"} {
-		t.Run(path, func(t *testing.T) {
+		t.Run("kustomize/"+path, func(t *testing.T) {
 			t.Parallel()
 			body := []byte(
 				`{"reference":{"repositoryURL":"https://github.com/example/repo.git","reference":"main","path":"` + path + `"}}`,
 			)
-			resp := DoRequest(t, h, pathKustomizeRender, body)
-			require.Equal(t, http.StatusInternalServerError, resp.Code)
-			require.Contains(t, string(resp.Body), "Internal server error")
+			resp := DoRequest(t, kustomizeRouter, pathKustomizeRender, body)
+			require.Equal(t, http.StatusBadRequest, resp.Code)
+			require.NoError(t, ValidateResponse(t, spec, pathKustomizeRender, resp))
+			require.Contains(t, string(resp.Body), "Git source path invalid")
+		})
+		t.Run("helm/"+path, func(t *testing.T) {
+			t.Parallel()
+			body := []byte(
+				`{"reference":{"repositoryURL":"https://github.com/example/repo.git","reference":"main","path":"` + path + `"}}`,
+			)
+			resp := DoRequest(t, helmRouter, pathHelmGetChartMetadata, body)
+			require.Equal(t, http.StatusBadRequest, resp.Code)
+			require.NoError(t, ValidateResponse(t, spec, pathHelmGetChartMetadata, resp))
+			require.Contains(t, string(resp.Body), "Git source path invalid")
 		})
 	}
 }

@@ -12,6 +12,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/getter"
+	"oras.land/oras-go/v2"
+	"oras.land/oras-go/v2/errdef"
+	"oras.land/oras-go/v2/registry/remote/errcode"
 
 	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/helmremote"
@@ -96,5 +99,90 @@ func TestGetIndex_UpstreamFailures(t *testing.T) {
 		data, err := r.GetIndex(context.Background(), repositoryURL(t))
 		require.NoError(t, err)
 		require.Equal(t, "index-data", string(data))
+	})
+}
+
+func newOCIRemote(getterImpl getter.Getter) *helmremote.HelmRemote {
+	providers := config.HelmHostProviders{
+		"charts.example.com": {
+			getter.Provider{
+				Schemes: []string{"oci"},
+				New:     func(_ ...getter.Option) (getter.Getter, error) { return getterImpl, nil },
+			},
+		},
+	}
+	return helmremote.New(providers)
+}
+
+func ociChartURL(t *testing.T) url.URL {
+	t.Helper()
+	u, err := url.Parse("oci://charts.example.com/charts/mychart")
+	require.NoError(t, err)
+	return *u
+}
+
+func TestGetChart_ErrorClassification(t *testing.T) {
+	t.Parallel()
+
+	t.Run("transport errors inside a CopyError become RemoteUnavailable", func(t *testing.T) {
+		t.Parallel()
+		// oras wraps transport failures (timeouts, connection resets, ...) in
+		// *oras.CopyError; they must not be misclassified as chart-not-found.
+		r := newOCIRemote(&stubGetter{err: &oras.CopyError{
+			Op:     "fetch",
+			Origin: oras.CopyErrorOriginSource,
+			Err:    context.DeadlineExceeded,
+		}})
+		_, err := r.GetChart(context.Background(), ociChartURL(t))
+		require.ErrorAs(t, err, new(*remote.UnavailableError))
+	})
+
+	t.Run("registry 5xx becomes RemoteUnavailable", func(t *testing.T) {
+		t.Parallel()
+		r := newOCIRemote(&stubGetter{err: &errcode.ErrorResponse{
+			StatusCode: http.StatusServiceUnavailable,
+		}})
+		_, err := r.GetChart(context.Background(), ociChartURL(t))
+		require.ErrorAs(t, err, new(*remote.UnavailableError))
+	})
+
+	t.Run("registry auth refusals become RemoteUnavailable", func(t *testing.T) {
+		t.Parallel()
+		for _, statusCode := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+			r := newOCIRemote(&stubGetter{err: &errcode.ErrorResponse{
+				StatusCode: statusCode,
+				Errors: errcode.Errors{
+					{Code: errcode.ErrorCodeUnauthorized, Message: "authentication required"},
+				},
+			}})
+			_, err := r.GetChart(context.Background(), ociChartURL(t))
+			require.ErrorAs(t, err, new(*remote.UnavailableError), "status %d", statusCode)
+		}
+	})
+
+	t.Run("registry 404 becomes chart-not-found", func(t *testing.T) {
+		t.Parallel()
+		r := newOCIRemote(&stubGetter{err: &errcode.ErrorResponse{
+			StatusCode: http.StatusNotFound,
+			Errors: errcode.Errors{
+				{Code: errcode.ErrorCodeManifestUnknown, Message: "manifest unknown"},
+			},
+		}})
+		_, err := r.GetChart(context.Background(), ociChartURL(t))
+		require.ErrorAs(t, err, new(*helmremote.RepositoryChartNotFoundError))
+	})
+
+	t.Run("invalid references become chart-not-found", func(t *testing.T) {
+		t.Parallel()
+		r := newOCIRemote(&stubGetter{err: fmt.Errorf("parse: %w", errdef.ErrInvalidReference)})
+		_, err := r.GetChart(context.Background(), ociChartURL(t))
+		require.ErrorAs(t, err, new(*helmremote.RepositoryChartNotFoundError))
+	})
+
+	t.Run("unclassified errors pass through", func(t *testing.T) {
+		t.Parallel()
+		r := newOCIRemote(&stubGetter{err: errors.New("something odd")})
+		_, err := r.GetChart(context.Background(), ociChartURL(t))
+		require.EqualError(t, err, "something odd")
 	})
 }

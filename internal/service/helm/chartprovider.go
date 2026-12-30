@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 
@@ -63,14 +62,8 @@ func (p *ChartProvider) getHelmChartFromGitRepositoryPathReference(
 
 	targetPath := fileSystem.Root
 	if !utils.IsEmpty(reference.Path) {
-		if fileSystem.IsAbs(*reference.Path) {
-			return nil, fmt.Errorf("git source path cannot be absolute")
-		}
-		// Reject traversal segments so the path cannot reference anything
-		// outside the requested subdirectory (same rule as targz's
-		// rejectUnsafeMember).
-		if slices.Contains(strings.Split(filepath.ToSlash(*reference.Path), "/"), "..") {
-			return nil, fmt.Errorf("git source path cannot contain '..' segments: path traversal is not allowed")
+		if err := utils.ValidateSourcePath(*reference.Path, fileSystem); err != nil {
+			return nil, err
 		}
 		targetPath = fileSystem.Join(targetPath, *reference.Path)
 	}

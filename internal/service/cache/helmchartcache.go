@@ -85,12 +85,12 @@ func (c *HelmChartCache) retrieveHelmChartViaOCI(
 	//nolint:gosec // url.JoinPath builds an http(s) URL, not a filesystem path; traversal elements are cleaned by the url package
 	chartURL, err := url.JoinPath(chartReference.RepositoryURL, chartReference.ChartName)
 	if err != nil {
-		return nil, fmt.Errorf("failed to construct chart url: %w", err)
+		return nil, NewInvalidHelmRepositoryURLErrorWithCause(chartReference.RepositoryURL, err)
 	}
 
 	parsedURL, err := url.Parse(chartURL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse chart url '%s': %w", chartURL, err)
+		return nil, NewInvalidHelmRepositoryURLErrorWithCause(chartReference.RepositoryURL, err)
 	}
 
 	if chartReference.ChartVersion != nil {

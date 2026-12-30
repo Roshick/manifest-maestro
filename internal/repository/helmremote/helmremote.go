@@ -9,7 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"oras.land/oras-go/v2"
+	"oras.land/oras-go/v2/errdef"
+	"oras.land/oras-go/v2/registry/remote/errcode"
 
 	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/remote"
@@ -55,13 +56,37 @@ func (r *HelmRemote) GetIndex(_ context.Context, repositoryURL url.URL) ([]byte,
 }
 
 // isUpstreamFailure classifies a getter error as a remote availability
-// failure: transport-level errors or an HTTP 5xx answer from the remote.
+// failure: transport-level errors, an HTTP 5xx answer from the remote, or a
+// registry refusal to authenticate or authorize (401, 403), which is an
+// operator-side configuration problem rather than bad client input.
 func isUpstreamFailure(err error) bool {
 	if remote.IsUpstreamFailure(err) {
 		return true
 	}
 	if statusErr, ok := errors.AsType[*config.RemoteStatusError](err); ok {
 		return statusErr.StatusCode >= http.StatusInternalServerError
+	}
+	if errResp, ok := errors.AsType[*errcode.ErrorResponse](err); ok {
+		if errResp.StatusCode >= http.StatusInternalServerError {
+			return true
+		}
+		if errResp.StatusCode == http.StatusUnauthorized || errResp.StatusCode == http.StatusForbidden {
+			return true
+		}
+	}
+	return false
+}
+
+// isChartNotFound classifies an OCI getter error as "chart does not exist":
+// either an invalid reference in the chart URL (oras wraps
+// [errdef.ErrInvalidReference]) or a registry 404 for the manifest or the
+// repository.
+func isChartNotFound(err error) bool {
+	if errors.Is(err, errdef.ErrInvalidReference) {
+		return true
+	}
+	if errResp, ok := errors.AsType[*errcode.ErrorResponse](err); ok {
+		return errResp.StatusCode == http.StatusNotFound
 	}
 	return false
 }
@@ -88,14 +113,14 @@ func (r *HelmRemote) GetChart(_ context.Context, chartURL url.URL) ([]byte, erro
 
 	chartBuffer, err := urlGetter.Get(chartURL.String())
 	if err != nil {
-		if errors.As(err, new(*oras.CopyError)) {
-			return nil, NewRepositoryChartNotFoundError2(chartURL)
-		}
-		if strings.HasPrefix(err.Error(), "invalid reference:") {
-			return nil, NewRepositoryChartNotFoundError2(chartURL)
-		}
+		// Check upstream failures first: oras wraps transport-level errors
+		// (timeouts, connection resets, 5xx answers) in *oras.CopyError too,
+		// so matching the copy error alone would misclassify them as a 400.
 		if isUpstreamFailure(err) {
 			return nil, remote.NewUnavailableError(chartURL.String(), err)
+		}
+		if isChartNotFound(err) {
+			return nil, NewRepositoryChartNotFoundError2(chartURL)
 		}
 		return nil, err
 	}
