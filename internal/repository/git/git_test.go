@@ -3,10 +3,15 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
+	gitpkg "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	gothttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/stretchr/testify/require"
@@ -77,4 +82,69 @@ func TestRemoteReferences_ClassifiesTransportFailuresAsUpstreamUnavailable(t *te
 
 	_, err = g.RemoteReferences(context.Background(), "https://github.com/org/repo.git")
 	require.ErrorAs(t, err, new(*remote.UnavailableError))
+}
+
+func TestClassifyRemoteError_AuthRefusalsBecomeAuthenticationError(t *testing.T) {
+	t.Parallel()
+	for _, sentinel := range []error{transport.ErrAuthenticationRequired, transport.ErrAuthorizationFailed} {
+		err := classifyRemoteError(fmt.Errorf("fetch: %w", sentinel), "https://github.com/org/repo.git")
+		var authErr *AuthenticationError
+		require.ErrorAs(t, err, &authErr)
+		require.ErrorIs(t, err, sentinel, "the transport error must stay reachable for diagnosis")
+	}
+}
+
+func TestClassifyRemoteError_OtherSentinelsUnchanged(t *testing.T) {
+	t.Parallel()
+	err := classifyRemoteError(transport.ErrRepositoryNotFound, "https://github.com/org/repo.git")
+	require.ErrorAs(t, err, new(*RepositoryNotFoundError))
+
+	err = classifyRemoteError(transport.ErrEmptyRemoteRepository, "https://github.com/org/repo.git")
+	require.ErrorAs(t, err, new(*RepositoryNotFoundError))
+
+	odd := errors.New("something odd")
+	require.ErrorIs(t, classifyRemoteError(odd, "https://github.com/org/repo.git"), odd,
+		"unclassified errors pass through untouched")
+}
+
+func TestIsCommitHashNotFound(t *testing.T) {
+	t.Parallel()
+	require.True(t, isCommitHashNotFound(errors.New(
+		"server does not allow request for unadvertised object 0123456789012345678901234567890123456789")))
+	require.True(t, isCommitHashNotFound(errors.New("remote error: no such remote ref 0123456789")))
+	// go-git's own no-match error, as produced when a refspec matches nothing.
+	var noMatch error = gitpkg.NoMatchingRefSpecError{}
+	require.True(t, isCommitHashNotFound(noMatch), "go-git no-match errors classify as hash-not-found")
+	require.False(t, isCommitHashNotFound(errors.New("connection refused")))
+}
+
+func TestCloneCommit_ExactSHA1UnsupportedBecomesUnavailable(t *testing.T) {
+	t.Parallel()
+	// The local git transport does not advertise hash-fetch capabilities, so
+	// go-git fails with ErrExactSHA1NotSupported before any object lookup.
+	// The repository needs at least one commit, otherwise the empty-repo
+	// sentinel wins the classification.
+	dir := t.TempDir()
+	run := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(cmd.Environ(),
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t",
+		)
+		require.NoError(t, cmd.Run())
+	}
+	run("init", "-q", "-b", "main", ".")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("x"), 0o600))
+	run("add", ".")
+	run("commit", "-q", "-m", "init")
+
+	g, err := New(
+		func(_ context.Context) (transport.AuthMethod, error) { return nil, nil },
+		WithURLResolver(func(string) (string, error) { return "file://" + dir, nil }),
+	)
+	require.NoError(t, err)
+
+	_, err = g.CloneCommit(context.Background(), "whatever", "0123456789012345678901234567890123456789")
+	var unavailableErr *remote.UnavailableError
+	require.ErrorAs(t, err, &unavailableErr)
 }

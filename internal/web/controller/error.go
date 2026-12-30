@@ -126,6 +126,13 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
+		target:     new(*git.AuthenticationError),
+		statusCode: http.StatusBadGateway,
+		logLevel:   logLevelWarn,
+		logMsg:     "git authentication failed",
+		title:      "Git authentication failed",
+	},
+	{
 		target:     new(*git.ReferenceNotACommitHashError),
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,

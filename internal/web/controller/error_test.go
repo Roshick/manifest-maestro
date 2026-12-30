@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Roshick/manifest-maestro/internal/config"
+	"github.com/Roshick/manifest-maestro/internal/repository/git"
 	"github.com/Roshick/manifest-maestro/internal/repository/remote"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
@@ -56,6 +57,19 @@ func TestHandleErrorWrapped_UpstreamFailure(t *testing.T) {
 	require.Equal(t, http.StatusBadGateway, status)
 	require.Equal(t, "Upstream failed to respond", body["title"])
 	require.NotContains(t, body, "detail", "internal upstream details must not be reflected to the client")
+}
+
+func TestHandleErrorWrapped_GitAuthenticationFailure(t *testing.T) {
+	t.Parallel()
+	err := git.NewAuthenticationError(
+		"https://github.com/org/private.git",
+		errors.New("authentication required"),
+	)
+	status, body := renderErrorResponse(t, err)
+	require.Equal(t, http.StatusBadGateway, status,
+		"refused credentials are an operator problem, like other upstream failures")
+	require.Equal(t, "Git authentication failed", body["title"])
+	require.NotContains(t, body, "detail")
 }
 
 func TestHandleErrorWrapped_SourcePathInvalid(t *testing.T) {
