@@ -1,10 +1,13 @@
 package client_test
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -49,4 +52,17 @@ func TestNewHTTPClient_DoesNotLeakBasicAuthOnCrossOriginRedirect(t *testing.T) {
 	_, err = httpClient.Get(origin.URL + "/cross-origin")
 	require.ErrorContains(t, err, "cross-origin redirect")
 	require.Zero(t, leaked.Load())
+}
+
+func TestNewGitHubClient_BuildsClientWithDefaultOptions(t *testing.T) {
+	t.Parallel()
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	client, err := client.NewFactory().NewGitHubClient(123, 456, key, nil)
+	require.NoError(t, err)
+	require.NotNil(t, client)
+	// The default timeout is applied to the underlying HTTP client.
+	require.Equal(t, 30*time.Second, client.Client().Timeout)
 }

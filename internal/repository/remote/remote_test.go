@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/Roshick/manifest-maestro/internal/repository/remote"
 )
@@ -45,4 +48,39 @@ func TestUnavailableErrorMessage(t *testing.T) {
 		err.Error(),
 	)
 	require.ErrorIs(t, err, reason, "the underlying transport failure must stay reachable via Unwrap")
+}
+
+func TestRecordSpanError_MarksFailedSpan(t *testing.T) {
+	t.Parallel()
+
+	recorder := tracetest.NewSpanRecorder()
+	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	_, span := tracerProvider.Tracer("test").Start(context.Background(), "test-op")
+
+	err := errors.New("dial tcp: connection refused")
+	remote.RecordSpanError(span, &err)
+	span.End()
+
+	spans := recorder.Ended()
+	require.Len(t, spans, 1)
+	require.Len(t, spans[0].Events(), 1, "the error must be recorded as a span event")
+	require.Equal(t, codes.Error, spans[0].Status().Code)
+	require.Equal(t, "dial tcp: connection refused", spans[0].Status().Description)
+}
+
+func TestRecordSpanError_NilErrorLeavesSpanUnset(t *testing.T) {
+	t.Parallel()
+
+	recorder := tracetest.NewSpanRecorder()
+	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	_, span := tracerProvider.Tracer("test").Start(context.Background(), "test-op")
+
+	var err error
+	remote.RecordSpanError(span, &err)
+	span.End()
+
+	spans := recorder.Ended()
+	require.Len(t, spans, 1)
+	require.Empty(t, spans[0].Events())
+	require.Equal(t, codes.Unset, spans[0].Status().Code)
 }

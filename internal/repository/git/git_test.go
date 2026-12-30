@@ -148,3 +148,20 @@ func TestCloneCommit_ExactSHA1UnsupportedBecomesUnavailable(t *testing.T) {
 	var unavailableErr *remote.UnavailableError
 	require.ErrorAs(t, err, &unavailableErr)
 }
+
+func TestToHash_ReturnsCommitHashReferencesUnchanged(t *testing.T) {
+	t.Parallel()
+
+	g, err := New(func(_ context.Context) (transport.AuthMethod, error) {
+		return nil, nil //nolint:nilnil // never reached: ToHash short-circuits before authentication
+	})
+	require.NoError(t, err)
+
+	hash, err := g.ToHash(
+		t.Context(),
+		"https://github.com/org/repo.git",
+		"0123456789012345678901234567890123456789",
+	)
+	require.NoError(t, err)
+	require.Equal(t, "0123456789012345678901234567890123456789", hash)
+}
