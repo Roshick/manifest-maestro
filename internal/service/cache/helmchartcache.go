@@ -125,13 +125,18 @@ func (c *HelmChartCache) retrieveHelmChartViaHTTP(
 		//nolint:gosec // url.JoinPath builds an http(s) URL, not a filesystem path; traversal elements are cleaned by the url package
 		chartURL, err = url.JoinPath(chartReference.RepositoryURL, chartURL)
 		if err != nil {
-			return nil, fmt.Errorf("failed to construct chart url: %w", err)
+			// The chart URL came from the index content served by the
+			// repository, so a broken URL is invalid upstream content (502),
+			// not bad client input.
+			return nil, NewInvalidHelmIndexError(chartReference.RepositoryURL, err)
 		}
 	}
 
 	parsedURL, err := url.Parse(chartURL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse chart url '%s': %w", chartURL, err)
+		// Same as above: a malformed chart URL in the index is an upstream
+		// content failure.
+		return nil, NewInvalidHelmIndexError(chartReference.RepositoryURL, err)
 	}
 
 	return c.retrieveChart(ctx, parsedURL, c.cacheKey(parsedURL, chartEntry.Digest), helmChartRetention)

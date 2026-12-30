@@ -142,6 +142,7 @@ Application (from `ApplicationConfig`):
 - `SYNCHRONIZATION_METHOD` (`MEMORY` | `REDIS`)
 - `SYNCHRONIZATION_REDIS_URL` (e.g. `redis://localhost:6379`)
 - `SYNCHRONIZATION_REDIS_PASSWORD`
+- `ENABLE_PROFILER` (`true` mounts Go pprof endpoints at `/debug`; disabled by default, enable only where `/debug` is not publicly reachable)
 
 Logging (from `LoggingConfig`):
 - `LOG_STYLE` (`PLAIN` | `JSON`)
@@ -150,6 +151,7 @@ Logging (from `LoggingConfig`):
 - `LOG_TIME_TRANSFORMER` (`UTC` | `ZERO`)
 
 Telemetry (OTLP exporters) rely on standard OpenTelemetry env vars if set (e.g. `OTEL_EXPORTER_OTLP_ENDPOINT`).
+- `OTEL_TRACES_EXPORTER` (`otlp` (default) | `none`); `none` disables tracing. Telemetry setup failures never take the API down: they are logged as warnings and the app continues without that signal.
 
 ## Quick Start
 Prerequisites:
