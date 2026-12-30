@@ -23,6 +23,13 @@ const (
 	ExitCodeRunFailed     = 30
 )
 
+const (
+	// TracesExporterOTLP exports spans via OTLP/gRPC.
+	TracesExporterOTLP = "otlp"
+	// TracesExporterNone disables tracing.
+	TracesExporterNone = "none"
+)
+
 type SynchronizationMethod int64
 
 const (
@@ -43,6 +50,13 @@ type ApplicationConfig struct {
 	// being queued, which prevents resource exhaustion. Must be at least 1.
 	ServerMaxConcurrentRequests int `env:"SERVER_MAX_CONCURRENT_REQUESTS" envDefault:"128"`
 
+	// EnableProfiler exposes Go's runtime profiling endpoints under /debug.
+	// It is disabled by default because the profiler discloses runtime
+	// internals and heavy profiling sessions can be used to exhaust CPU and
+	// memory; enable it only in environments where /debug is not publicly
+	// reachable.
+	EnableProfiler bool `env:"ENABLE_PROFILER" envDefault:"false"`
+
 	HelmDefaultReleaseName           string            `env:"HELM_DEFAULT_RELEASE_NAME"            envDefault:"RELEASE-NAME"`
 	HelmDefaultKubernetesNamespace   string            `env:"HELM_DEFAULT_KUBERNETES_NAMESPACE"    envDefault:"default"`
 	HelmDefaultKubernetesAPIVersions []string          `env:"HELM_DEFAULT_KUBERNETES_API_VERSIONS" envDefault:"[]"`
@@ -51,6 +65,12 @@ type ApplicationConfig struct {
 	GitHubAppID             int64          `env:"GITHUB_APP_ID"`
 	GitHubAppInstallationID int64          `env:"GITHUB_APP_INSTALLATION_ID"`
 	GitHubAppPrivateKey     rsa.PrivateKey `env:"GITHUB_APP_PRIVATE_KEY"`
+
+	// TracesExporter selects the OpenTelemetry trace exporter. TracesExporterOTLP
+	// (default) exports spans via OTLP/gRPC using the standard
+	// OTEL_EXPORTER_OTLP_* environment variables; TracesExporterNone disables
+	// tracing entirely.
+	TracesExporter string `env:"OTEL_TRACES_EXPORTER" envDefault:"otlp"`
 
 	SynchronizationMethod        SynchronizationMethod `env:"SYNCHRONIZATION_METHOD"         envDefault:"MEMORY"`
 	SynchronizationRedisURL      string                `env:"SYNCHRONIZATION_REDIS_URL"`
@@ -73,6 +93,13 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 	if c.GitHubAppID <= 0 || c.GitHubAppInstallationID <= 0 || c.GitHubAppPrivateKey.N == nil {
 		return fmt.Errorf(
 			"GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY are required for GitHub chart sources",
+		)
+	}
+	exporter := strings.ToLower(c.TracesExporter)
+	if exporter != TracesExporterOTLP && exporter != TracesExporterNone {
+		return fmt.Errorf(
+			"OTEL_TRACES_EXPORTER must be '%s' or '%s', got '%s'",
+			TracesExporterOTLP, TracesExporterNone, c.TracesExporter,
 		)
 	}
 	return nil
@@ -139,7 +166,7 @@ func parseHelmHostProviders(raw string) (HelmHostProviders, error) {
 	}
 	helmHostProviders := make(map[string]getter.Providers)
 	for host, r := range raws {
-		providers := make(getter.Providers, 0, len(raws))
+		providers := make(getter.Providers, 0, len(r))
 		for i, p := range r {
 			ptype := strings.ToLower(strings.TrimSpace(p.Type))
 			if ptype == "" {

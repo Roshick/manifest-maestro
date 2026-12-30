@@ -121,6 +121,38 @@ func TestHelmChartCache_RetrieveChartToFileSystem(t *testing.T) {
 	assert.True(t, destFS.Exists(destFS.Join(destFS.Root, "mychart", "Chart.yaml")))
 }
 
+func TestHelmChartCache_RetrieveChart_HTTP_MalformedChartURLBecomesInvalidIndexError(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	indexMock := helmremotemock.NewIndexMock()
+	// The index advertises a chart URL that cannot be parsed (a space in the
+	// host name): invalid content served by the upstream repository.
+	indexMock.AddIndex("https://example.com/charts", []byte(`apiVersion: v1
+entries:
+  mychart:
+    - name: mychart
+      version: 1.0.0
+      apiVersion: v2
+      digest: sha256abc123
+      urls:
+        - http://exa mple.com/mychart-1.0.0.tgz
+`))
+
+	chartMock := helmremotemock.NewChartMock()
+	indexCache := NewHelmIndexCache(indexMock, cachemock.New[[]byte]())
+	chartCache := NewHelmChartCache(chartMock, indexCache, cachemock.New[[]byte]())
+
+	_, err := chartCache.RetrieveChart(ctx, openapi.HelmChartRepositoryChartReference{
+		RepositoryURL: "https://example.com/charts",
+		ChartName:     "mychart",
+		ChartVersion:  new("1.0.0"),
+	})
+	require.ErrorAs(t, err, new(*InvalidHelmIndexError))
+	assert.Contains(t, err.Error(), "https://example.com/charts")
+	assert.Equal(t, int32(0), chartMock.GetChartCallCount.Load())
+}
+
 func TestHelmChartCache_RetrieveChart_HTTP_CacheMiss(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
