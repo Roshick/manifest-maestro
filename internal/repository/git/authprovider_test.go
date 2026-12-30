@@ -94,3 +94,15 @@ func TestGitHubAppAuthProvider_TokenFailurePropagates(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "failed to create installation token")
 }
+
+func TestNewGitHubAppAuthProvider_WiresClientAppsService(t *testing.T) {
+	t.Parallel()
+
+	client, err := github.NewClient()
+	require.NoError(t, err)
+	p := NewGitHubAppAuthProvider(client, 123)
+
+	require.Same(t, client.Apps, p.tokens)
+	require.Equal(t, int64(123), p.appInstallationID)
+	require.NotNil(t, p.now)
+}
