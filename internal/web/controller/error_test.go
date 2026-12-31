@@ -114,7 +114,7 @@ func TestHandleErrorWrapped_UnknownError(t *testing.T) {
 func representativeErrorFor(t *testing.T, ec errorCase) error {
 	t.Helper()
 
-	switch ec.target.(type) {
+	switch ec.newTarget().(type) {
 	case **config.RedirectPolicyError:
 		return &config.RedirectPolicyError{Reason: "refusing redirect from a to b"}
 	case **helmremote.RepositoryNotFoundError:
@@ -150,7 +150,7 @@ func representativeErrorFor(t *testing.T, ec errorCase) error {
 	case **kustomize.KustomizationRenderError:
 		return kustomize.NewKustomizationRenderError(errors.New("build error"))
 	default:
-		require.FailNow(t, "no representative error for error case", "%T", ec.target)
+		require.FailNow(t, "no representative error for error case", "%T", ec.newTarget())
 		return nil
 	}
 }
