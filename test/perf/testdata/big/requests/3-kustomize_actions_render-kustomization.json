@@ -1,0 +1,7 @@
+{
+  "reference": {
+    "repositoryURL": "https://git.example.test/team/big.git",
+    "reference": "main",
+    "path": "overlays/big"
+  }
+}

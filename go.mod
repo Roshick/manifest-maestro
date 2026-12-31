@@ -3,6 +3,7 @@ module github.com/Roshick/manifest-maestro
 go 1.27.5
 
 require (
+	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/PuerkitoBio/rehttp v1.4.0
 	github.com/Roshick/go-autumn-slog v0.7.0
 	github.com/Roshick/go-autumn-synchronization v1.3.0
@@ -47,7 +48,6 @@ require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
 	github.com/KyleBanks/depth v1.2.1 // indirect
 	github.com/Masterminds/goutils v1.1.1 // indirect
-	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/Masterminds/sprig/v3 v3.3.0 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
@@ -168,3 +168,6 @@ require (
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v7 v7.0.1 // indirect
 )
+
+// local development reference: native cache backend lives on branch feat/native-immutable-cache
+replace github.com/Roshick/go-autumn-synchronization => ../go-autumn-synchronization

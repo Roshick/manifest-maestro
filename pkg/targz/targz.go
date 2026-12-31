@@ -200,6 +200,85 @@ func ExtractWithLimits(
 	return nil
 }
 
+// ExtractToFiles reads a gzip-compressed tar archive from sourceReader and
+// returns its regular files as a map from member name to content, applying the
+// same safety limits and tar-slip checks as Extract. Each file gets its own
+// buffer, so the returned map can be cached and reused as long as callers
+// treat the content as immutable.
+func ExtractToFiles(ctx context.Context, sourceReader io.Reader) (map[string][]byte, error) {
+	return ExtractToFilesWithLimits(ctx, sourceReader, DefaultLimits())
+}
+
+// ExtractToFilesWithLimits reads a gzip-compressed tar archive from
+// sourceReader into a map from member name to content, enforcing the given
+// decompression limits.
+func ExtractToFilesWithLimits(
+	_ context.Context,
+	sourceReader io.Reader,
+	limits Limits,
+) (map[string][]byte, error) {
+	gzr, err := gzip.NewReader(sourceReader)
+	if err != nil {
+		return nil, err
+	}
+	// gzip.Reader.Close never fails for a reader-only stream.
+	defer func() { _ = gzr.Close() }()
+	tr := tar.NewReader(gzr)
+
+	files := make(map[string][]byte)
+	var memberCount int
+	var totalSize int64
+	for {
+		header, innerErr := tr.Next()
+		if errors.Is(innerErr, io.EOF) {
+			break
+		}
+		if innerErr != nil {
+			return nil, innerErr
+		}
+
+		if err = rejectUnsafeMember(header.Name); err != nil {
+			return nil, err
+		}
+
+		memberCount++
+		if memberCount > limits.MaxMemberCount {
+			return nil, fmt.Errorf(
+				"failed to read archive: too many members (limit %d)",
+				limits.MaxMemberCount,
+			)
+		}
+		if header.Typeflag == tar.TypeDir {
+			continue
+		}
+		if header.Typeflag != tar.TypeReg {
+			return nil, fmt.Errorf("failed to read file '%s' of unsupported type from archive", header.Name)
+		}
+
+		if header.Size > limits.MaxMemberSize {
+			return nil, fmt.Errorf(
+				"failed to read archive: file '%s' decompressed size %d exceeds per-file limit %d",
+				header.Name, header.Size, limits.MaxMemberSize,
+			)
+		}
+		totalSize += header.Size
+		if totalSize > limits.MaxTotalSize {
+			return nil, fmt.Errorf(
+				"failed to read archive: total decompressed size %d exceeds limit %d",
+				totalSize, limits.MaxTotalSize,
+			)
+		}
+
+		content := make([]byte, header.Size)
+		if _, innerErr = io.ReadFull(tr, content); innerErr != nil {
+			return nil, innerErr
+		}
+		files[header.Name] = content
+	}
+
+	return files, nil
+}
+
 // joinedTargetPath joins a tar member name onto the extraction target path and
 // verifies the result stays inside the target directory. It returns the joined
 // path, or an error when the member would escape the target directory

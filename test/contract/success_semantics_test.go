@@ -54,7 +54,7 @@ func TestContract_HelmChartVersionOmittedResolvesNewestViaIndex(t *testing.T) {
 	indexRemoteMock := helmremotemock.NewIndexMock()
 	indexRemoteMock.AddIndex(helmRepoURL, []byte(twoVersionIndex))
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
 	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
 
 	h := NewContractRouter(t, ContractRouterOptions{
@@ -98,7 +98,7 @@ func TestContract_HelmValuesVersusStringValuesMergeSemantics(t *testing.T) {
 	chartRemoteMock.AddChart(chartBaseURL+"/portchart:1.0.0", tarball)
 	indexRemoteMock := helmremotemock.NewIndexMock()
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
 	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
 
 	h := NewContractRouter(t, ContractRouterOptions{

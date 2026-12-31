@@ -37,11 +37,13 @@ func newHelmProviders(t *testing.T) (*helm.ChartProvider, *helm.ChartRenderer, s
 	chartRemoteMock.AddChart(chartURL, tarball)
 	indexRemoteMock := helmremotemock.NewIndexMock()
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
 	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
 
 	gitMock := gitmock.NewMock()
-	gitRepoCache := cache.NewGitRepositoryCache(gitMock, cachemock.New[string](), cachemock.New[[]byte]())
+	gitRepoCache := cache.NewGitRepositoryCache(
+		gitMock, cachemock.New[string](), cachemock.New[[]byte](), cachemock.New[map[string][]byte](),
+	)
 
 	return helm.NewChartProvider(helmChartCache, gitRepoCache),
 		helm.NewChartRenderer(nil),
@@ -68,7 +70,7 @@ func newKustomizeProvidersFromDir(t *testing.T, fixtureDir string) *kustomize.Ku
 			return gitmock.CreateRepoFromDir(fixtureDir)
 		})
 	gitRepoCache := cache.NewGitRepositoryCache(
-		gitMock, cachemock.New[string](), cachemock.New[[]byte](),
+		gitMock, cachemock.New[string](), cachemock.New[[]byte](), cachemock.New[map[string][]byte](),
 	)
 	return kustomize.NewKustomizationProvider(gitRepoCache)
 }

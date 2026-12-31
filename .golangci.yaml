@@ -329,6 +329,14 @@ linters:
         # https://github.com/godoc-lint/godoc-lint?tab=readme-ov-file#require-stdlib-doclink
         - require-stdlib-doclink
 
+    gomoddirectives:
+      # Allow local replace directives (paths).
+      # TEMPORARY: manifest-maestro references go-autumn-synchronization locally from
+      # branch feat/native-immutable-cache (native immutable caches) until it is
+      # released upstream, then the replace directive in go.mod must be removed and
+      # this setting can go away as well.
+      replace-local: true
+
     govet:
       # Enable all analyzers.
       # Default: false

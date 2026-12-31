@@ -244,11 +244,17 @@ Error sample (chart not found): returns JSON:
 - `POST /rest/api/v1/kustomize/actions/render-kustomization`
 
 ## Caching Strategy
-- Git repositories: 5m TTL – keyed by `repositoryURL|commitHash`
-- Helm repository indexes: 5m TTL – keyed by repository URL
+- Git ref → commit hash: 30s TTL – keyed by `repositoryURL|gitReference`
+- Git repository tarballs: 15m TTL – keyed by `repositoryURL|commitHash`
+- Expanded git repository files: 15m TTL – keyed by `repositoryURL|commitHash` (native, per instance)
+- Helm repository indexes: 15m TTL – keyed by repository URL (native, per instance)
 - Helm charts (OCI): 5m TTL – keyed by fully qualified OCI reference (including version tag)
 - Helm charts (HTTP): 15m TTL – keyed by `chartURL|digest`
 Mechanism: abstraction from `go-autumn-synchronization` offering in‑memory or Redis (select via `SYNCHRONIZATION_METHOD`). Invalidation: time‑based only (no manual purge API yet). Git commit resolution ensures immutability -> safe longer TTLs.
+
+Caches only ever hold immutable bytes or immutable derived projections, and every render materializes its own filesystem, so concurrent requests cannot observe each other's mutations. The two derived caches above (expanded files, parsed index lookups) are backed by the native (non‑JSON) `go-autumn-synchronization` cache and are kept per instance on purpose: sharing them through Redis would cost a JSON round trip per access – exactly the overhead these caches remove. The underlying shareable data (tarball bytes, chart bytes, resolved refs) stays in the Redis‑synchronizable cache, so a Redis deployment still shares the expensive remote fetches while each instance parses cheaply once per retention window.
+
+Measured effect on a large fixture (~1.8 MB repo, ~725 KB index with ~3000 chart entries; see `test/perf`): warm HTTP chart renders dropped from ~27 ms to ~0.16 ms (the parsed index is reused instead of re-parsed per request), chart metadata from ~10 ms to ~1.8 ms, and Kustomize renders from ~16 ms to ~7.6 ms (expanded files are reused and materialized per request without re-extracting the tarball).
 
 When Redis is selected, it is connected lazily and every cache call is bounded by a 3s timeout. If Redis is unreachable, slow, or failing, calls transparently fall back to the in‑memory cache (same TTLs) while Redis is retried every 30s – a Redis outage degrades performance but does not fail requests.
 

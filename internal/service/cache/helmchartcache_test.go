@@ -20,7 +20,7 @@ func TestHelmChartCache_RetrieveChart_InvalidScheme(t *testing.T) {
 	t.Parallel()
 	chartMock := helmremotemock.NewChartMock()
 	indexMock := helmremotemock.NewIndexMock()
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
@@ -43,7 +43,7 @@ func TestHelmChartCache_RetrieveChart_OCI_CacheMiss(t *testing.T) {
 	chartMock.AddChart("oci://example.com/charts/mychart:1.0.0", []byte("chart-data"))
 
 	indexMock := helmremotemock.NewIndexMock()
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
@@ -67,7 +67,7 @@ func TestHelmChartCache_RetrieveChart_OCI_CacheHit(t *testing.T) {
 	chartMock.AddChart("oci://example.com/charts/mychart:1.0.0", []byte("chart-data"))
 
 	indexMock := helmremotemock.NewIndexMock()
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
@@ -103,7 +103,7 @@ func TestHelmChartCache_RetrieveChartToFileSystem(t *testing.T) {
 	chartMock.AddChart("oci://example.com/charts/mychart:1.0.0", tarball)
 
 	indexMock := helmremotemock.NewIndexMock()
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
@@ -140,7 +140,7 @@ entries:
 `))
 
 	chartMock := helmremotemock.NewChartMock()
-	indexCache := NewHelmIndexCache(indexMock, cachemock.New[[]byte]())
+	indexCache := NewHelmIndexCache(indexMock, cachemock.New[IndexLookup]())
 	chartCache := NewHelmChartCache(chartMock, indexCache, cachemock.New[[]byte]())
 
 	_, err := chartCache.RetrieveChart(ctx, openapi.HelmChartRepositoryChartReference{
@@ -172,7 +172,7 @@ entries:
 	chartMock := helmremotemock.NewChartMock()
 	chartMock.AddChart("https://example.com/charts/mychart-1.0.0.tgz", []byte("http-chart-data"))
 
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)

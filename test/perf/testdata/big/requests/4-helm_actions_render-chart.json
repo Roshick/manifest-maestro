@@ -1,0 +1,13 @@
+{
+  "reference": {
+    "repositoryURL": "https://charts.example.test/big",
+    "chartName": "bigapp",
+    "chartVersion": "^1.2.0"
+  },
+  "parameters": {
+    "releaseName": "bigapp-http",
+    "namespace": "prod",
+    "includeCRDs": false,
+    "includeHooks": true
+  }
+}

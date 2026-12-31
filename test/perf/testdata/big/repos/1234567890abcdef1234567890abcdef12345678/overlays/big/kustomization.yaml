@@ -1,0 +1,37 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - big-overlay-config-0.yaml
+  - big-overlay-config-1.yaml
+  - big-overlay-config-2.yaml
+  - big-overlay-config-3.yaml
+  - big-overlay-config-4.yaml
+  - big-overlay-config-5.yaml
+  - big-overlay-config-6.yaml
+  - big-overlay-config-7.yaml
+  - big-overlay-config-8.yaml
+  - big-overlay-config-9.yaml
+  - big-overlay-config-10.yaml
+  - big-overlay-config-11.yaml
+  - big-overlay-config-12.yaml
+  - big-overlay-config-13.yaml
+  - big-overlay-config-14.yaml
+  - big-overlay-config-15.yaml
+  - big-overlay-config-16.yaml
+  - big-overlay-config-17.yaml
+  - big-overlay-config-18.yaml
+  - big-overlay-config-19.yaml
+  - big-overlay-config-20.yaml
+  - big-overlay-config-21.yaml
+  - big-overlay-config-22.yaml
+  - big-overlay-config-23.yaml
+  - big-overlay-config-24.yaml
+  - big-overlay-config-25.yaml
+  - big-overlay-config-26.yaml
+  - big-overlay-config-27.yaml
+  - big-overlay-config-28.yaml
+  - big-overlay-config-29.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: big-perf-fixture
+    includeSelectors: true

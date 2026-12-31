@@ -1,0 +1,4 @@
+replicaCount: 1
+image:
+  repository: example/bigapp
+  tag: "1.2.1"

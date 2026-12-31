@@ -20,8 +20,12 @@ const (
 	// is reused before hitting the git remote again. Moving targets
 	// (branches) may serve a slightly stale hash for up to this long;
 	// pinned references are unaffected.
-	referenceCacheTTL     = 30 * time.Second
+	referenceCacheTTL = 30 * time.Second
+	// tarballCacheRetention and filesCacheRetention share a lifetime: the
+	// expanded files are derived from the tarball, so refreshing one without
+	// the other could serve a mix of commits.
 	tarballCacheRetention = 15 * time.Minute
+	filesCacheRetention   = 15 * time.Minute
 )
 
 type Git interface {
@@ -35,17 +39,25 @@ type GitRepositoryCache struct {
 	// refCache must be separate from tarballCache so their GetOrSet flights cannot collide.
 	refCache     aucache.Cache[string]
 	tarballCache aucache.Cache[[]byte]
+	// filesCache holds the expanded repository files (member path to content)
+	// per commit, so a cache hit does not pay gzip decompression and tar
+	// parsing again. Cached values are immutable by contract: they are built
+	// once during extraction and only ever read; callers materialize them
+	// into per-request filesystems, which copy the content on write.
+	filesCache aucache.Cache[map[string][]byte]
 }
 
 func NewGitRepositoryCache(
 	git Git,
 	refCache aucache.Cache[string],
 	tarballCache aucache.Cache[[]byte],
+	filesCache aucache.Cache[map[string][]byte],
 ) *GitRepositoryCache {
 	return &GitRepositoryCache{
 		git:          git,
 		refCache:     refCache,
 		tarballCache: tarballCache,
+		filesCache:   filesCache,
 	}
 }
 
@@ -58,6 +70,54 @@ func (c *GitRepositoryCache) RetrieveRepository(
 	}
 
 	key := c.cacheKey(repositoryURL, commitHash)
+	return c.retrieveTarball(ctx, repositoryURL, commitHash, key)
+}
+
+// RetrieveRepositoryToFileSystem materializes the repository of the given
+// reference into a fresh filesystem. Expanded files are served from the
+// files cache when possible, so repeated requests do not decompress and
+// unpack the tarball again. The filesystem receives copies of the cached
+// content, so callers may modify it without affecting the cache or other
+// requests.
+func (c *GitRepositoryCache) RetrieveRepositoryToFileSystem(
+	ctx context.Context, repositoryURL string, gitReference string, fileSystem *filesystem.FileSystem,
+) error {
+	commitHash, err := c.toHashCached(ctx, repositoryURL, gitReference)
+	if err != nil {
+		return err
+	}
+
+	key := c.cacheKey(repositoryURL, commitHash)
+	files, err := c.filesCache.GetOrSet(ctx, key, func(loadCtx context.Context) (map[string][]byte, error) {
+		tarball, tarballErr := c.retrieveTarball(loadCtx, repositoryURL, commitHash, key)
+		if tarballErr != nil {
+			return nil, tarballErr
+		}
+		return targz.ExtractToFiles(loadCtx, bytes.NewReader(tarball))
+	}, filesCacheRetention)
+	if err != nil {
+		return err
+	}
+	if files == nil {
+		return fmt.Errorf("cache returned no repository files for key '%s'", key)
+	}
+
+	// kyaml copies content when creating a file, so the cached byte slices are
+	// never aliased by the filesystem and request-side modifications cannot
+	// reach the cache.
+	for name, content := range *files {
+		if err = fileSystem.WriteFile(fileSystem.Join(fileSystem.Root, name), content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// retrieveTarball returns the cached tarball of a commit, fetching and
+// compressing it from the git remote on a cache miss.
+func (c *GitRepositoryCache) retrieveTarball(
+	ctx context.Context, repositoryURL string, commitHash string, key string,
+) ([]byte, error) {
 	cached, err := c.tarballCache.GetOrSet(ctx, key, func(loadCtx context.Context) ([]byte, error) {
 		aulogging.Logger.Ctx(loadCtx).
 			Info().
@@ -72,19 +132,6 @@ func (c *GitRepositoryCache) RetrieveRepository(
 	}
 	aulogging.Logger.Ctx(ctx).Debug().Printf("retrieved git repository from cache with key '%s'", key)
 	return *cached, nil
-}
-
-func (c *GitRepositoryCache) RetrieveRepositoryToFileSystem(
-	ctx context.Context, repositoryURL string, gitReference string, fileSystem *filesystem.FileSystem,
-) error {
-	tarball, err := c.RetrieveRepository(ctx, repositoryURL, gitReference)
-	if err != nil {
-		return err
-	}
-	if err = targz.Extract(ctx, fileSystem, bytes.NewBuffer(tarball), fileSystem.Root); err != nil {
-		return err
-	}
-	return nil
 }
 
 // toHashCached resolves a git reference to a commit hash, serving the result

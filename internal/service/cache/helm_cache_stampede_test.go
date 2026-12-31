@@ -24,6 +24,9 @@ type blockingHelmRemote struct {
 	chartData []byte
 	started   chan struct{}
 	release   chan struct{}
+	// passThrough lets a warm-up phase complete loads without blocking, so a
+	// cache can be populated before the coalescing assertion phase starts.
+	passThrough atomic.Bool
 
 	indexCalls atomic.Int32
 	chartCalls atomic.Int32
@@ -55,6 +58,9 @@ func (r *blockingHelmRemote) GetChart(ctx context.Context, _ *url.URL) ([]byte, 
 }
 
 func (r *blockingHelmRemote) wait(ctx context.Context) error {
+	if r.passThrough.Load() {
+		return nil
+	}
 	select {
 	case r.started <- struct{}{}:
 	default:
@@ -169,7 +175,7 @@ entries:
 func TestHelmIndexCache_CoalescesConcurrentMisses(t *testing.T) {
 	t.Parallel()
 	remote := newBlockingHelmRemote(validIndexYAML(), nil)
-	indexCache := newGetOrSetProbe(aucache.NewMemoryCache[[]byte](), helmStampedeRequestCount)
+	indexCache := newGetOrSetProbe(aucache.NewNativeCache[cache.IndexLookup](), helmStampedeRequestCount)
 	helmIndexCache := cache.NewHelmIndexCache(remote, indexCache)
 
 	assertConcurrentHelmLoadsCoalesce(t, remote, indexCache.calls, func(ctx context.Context) error {
@@ -185,10 +191,11 @@ func TestHelmIndexCache_CoalescesConcurrentMisses(t *testing.T) {
 func TestHelmChartCache_CoalescesConcurrentMisses(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
-		name          string
-		repositoryURL string
-		chartVersion  *string
-		indexData     []byte
+		name            string
+		repositoryURL   string
+		chartVersion    *string
+		indexData       []byte
+		expectedIdxCall int64
 	}{
 		{
 			name:          "OCI",
@@ -196,9 +203,10 @@ func TestHelmChartCache_CoalescesConcurrentMisses(t *testing.T) {
 			chartVersion:  new("1.0.0"),
 		},
 		{
-			name:          "HTTP",
-			repositoryURL: "https://example.com/charts",
-			chartVersion:  new("1.0.0"),
+			name:            "HTTP",
+			repositoryURL:   "https://example.com/charts",
+			chartVersion:    new("1.0.0"),
+			expectedIdxCall: 1,
 			indexData: []byte(`apiVersion: v1
 entries:
   mychart:
@@ -214,11 +222,16 @@ entries:
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			remote := newBlockingHelmRemote(testCase.indexData, []byte("chart-data"))
-			indexCache := aucache.NewMemoryCache[[]byte]()
-			if testCase.indexData != nil {
-				require.NoError(t, indexCache.Set(context.Background(), testCase.repositoryURL, testCase.indexData, 0))
-			}
+			indexCache := aucache.NewNativeCache[cache.IndexLookup]()
 			index := cache.NewHelmIndexCache(remote, indexCache)
+			if testCase.indexData != nil {
+				// Warm the index cache without blocking, so the stampede phase
+				// only has to coalesce the chart loads.
+				remote.passThrough.Store(true)
+				_, warmUpErr := index.RetrieveIndex(context.Background(), testCase.repositoryURL)
+				require.NoError(t, warmUpErr)
+				remote.passThrough.Store(false)
+			}
 			chartCache := newGetOrSetProbe(aucache.NewMemoryCache[[]byte](), helmStampedeRequestCount)
 			helmChartCache := cache.NewHelmChartCache(remote, index, chartCache)
 			chartReference := openapi.HelmChartRepositoryChartReference{
@@ -235,7 +248,7 @@ entries:
 				return err
 			})
 			require.EqualValues(t, 1, remote.chartCalls.Load())
-			require.EqualValues(t, 0, remote.indexCalls.Load())
+			require.EqualValues(t, testCase.expectedIdxCall, remote.indexCalls.Load())
 		})
 	}
 }

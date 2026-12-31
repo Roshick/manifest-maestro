@@ -1,0 +1,13 @@
+{
+  "reference": {
+    "repositoryURL": "https://git.example.test/team/big.git",
+    "reference": "main",
+    "path": "charts/bigapp"
+  },
+  "parameters": {
+    "releaseName": "bigapp",
+    "namespace": "prod",
+    "includeCRDs": false,
+    "includeHooks": true
+  }
+}

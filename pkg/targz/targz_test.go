@@ -381,3 +381,151 @@ func TestCheckLimits_EnforcesDecompressionLimits(t *testing.T) {
 		require.NoError(t, targz.CheckLimits(ctx, bytes.NewReader(archive)))
 	})
 }
+
+func TestExtractToFiles_Roundtrip(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	archive := createArchive(t, map[string]string{
+		"Chart.yaml":            "name: mychart",
+		"templates/deploy.yaml": "kind: Deployment",
+	})
+
+	files, err := targz.ExtractToFiles(ctx, bytes.NewReader(archive))
+	require.NoError(t, err)
+	require.Len(t, files, 2)
+	assert.Equal(t, "name: mychart", string(files["Chart.yaml"]))
+	assert.Equal(t, "kind: Deployment", string(files["templates/deploy.yaml"]))
+}
+
+func TestExtractToFiles_SkipsDirectories(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	var buf bytes.Buffer
+	gzw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gzw)
+	require.NoError(t, tw.WriteHeader(&tar.Header{
+		Name:     "chartdir/",
+		Typeflag: tar.TypeDir,
+		Mode:     0o755,
+	}))
+	require.NoError(t, tw.WriteHeader(&tar.Header{
+		Name:     "chartdir/Chart.yaml",
+		Typeflag: tar.TypeReg,
+		Mode:     0o644,
+		Size:     int64(len("name: mychart")),
+	}))
+	_, err := tw.Write([]byte("name: mychart"))
+	require.NoError(t, err)
+	require.NoError(t, tw.Close())
+	require.NoError(t, gzw.Close())
+
+	files, err := targz.ExtractToFiles(ctx, bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	assert.Equal(t, "name: mychart", string(files["chartdir/Chart.yaml"]))
+}
+
+func TestExtractToFiles_RejectsPathTraversal(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	archive := createArchive(t, map[string]string{
+		"../evil.txt": "malicious content",
+	})
+
+	_, err := targz.ExtractToFiles(ctx, bytes.NewReader(archive))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "path traversal is not allowed")
+}
+
+func TestExtractToFiles_RejectsUnsupportedFileType(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	var buf bytes.Buffer
+	gzw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gzw)
+	require.NoError(t, tw.WriteHeader(&tar.Header{
+		Name:     "link",
+		Typeflag: tar.TypeSymlink,
+		Linkname: "/etc/passwd",
+		Mode:     0o777,
+	}))
+	require.NoError(t, tw.Close())
+	require.NoError(t, gzw.Close())
+
+	_, err := targz.ExtractToFiles(ctx, bytes.NewReader(buf.Bytes()))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unsupported type")
+}
+
+func TestExtractToFiles_EnforcesLimits(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	t.Run("member count", func(t *testing.T) {
+		t.Parallel()
+		limits := targz.DefaultLimits()
+		limits.MaxMemberCount = 2
+
+		archive := createArchive(t, map[string]string{
+			"a.txt": "aaa",
+			"b.txt": "bbb",
+			"c.txt": "ccc",
+		})
+		_, err := targz.ExtractToFilesWithLimits(ctx, bytes.NewReader(archive), limits)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "too many members")
+	})
+
+	t.Run("per-member size", func(t *testing.T) {
+		t.Parallel()
+		limits := targz.DefaultLimits()
+		limits.MaxMemberSize = 16
+
+		archive := createArchive(t, map[string]string{
+			"big.txt": strings.Repeat("x", 100),
+		})
+		_, err := targz.ExtractToFilesWithLimits(ctx, bytes.NewReader(archive), limits)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exceeds per-file limit")
+	})
+
+	t.Run("total size", func(t *testing.T) {
+		t.Parallel()
+		limits := targz.DefaultLimits()
+		limits.MaxMemberSize = 1024
+		limits.MaxTotalSize = 10
+
+		archive := createArchive(t, map[string]string{
+			"a.txt": strings.Repeat("a", 8),
+			"b.txt": strings.Repeat("b", 8),
+		})
+		_, err := targz.ExtractToFilesWithLimits(ctx, bytes.NewReader(archive), limits)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exceeds limit")
+	})
+}
+
+func TestExtractToFiles_GivesEachFileItsOwnBuffer(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	// The same content in two members must not share a buffer: the cached map
+	// is only safe while callers treat the content as immutable, and one aliased
+	// write would corrupt the other member.
+	archive := createArchive(t, map[string]string{
+		"a.txt": "shared-content",
+		"b.txt": "shared-content",
+	})
+
+	files, err := targz.ExtractToFiles(ctx, bytes.NewReader(archive))
+	require.NoError(t, err)
+	require.Len(t, files, 2)
+	assert.NotSame(t, &files["a.txt"][0], &files["b.txt"][0])
+
+	files["a.txt"][0] = 'X'
+	assert.Equal(t, "shared-content", string(files["b.txt"]))
+}

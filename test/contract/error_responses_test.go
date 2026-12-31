@@ -169,7 +169,7 @@ func TestContract_UpstreamFailureReturns502(t *testing.T) {
 	indexRemoteMock := helmremotemock.NewIndexMock()
 	indexRemoteMock.FailWith = upstreamErr
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
 	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
 
 	h := NewContractRouter(t, ContractRouterOptions{
