@@ -2,15 +2,14 @@
 
 One service to fetch, compose, and render Kubernetes manifests from Helm charts & Kustomizations with caching, observability, and a clean JSON/OpenAPI interface.
 
-## Status & Badges (placeholders)
-- Build: ![build](https://img.shields.io/badge/build-passing-brightgreen)  
-- Go Version: 1.27  
-- Coverage: _coming soon_  
-- License: MIT  
-- Release: _coming soon_  
-- Docker Image: _coming soon_  
-- Go Report Card: _coming soon_  
-- OpenAPI: `GET /swagger-ui/api/openapi.yaml`
+## Status
+- Build: [![build](https://github.com/Roshick/manifest-maestro/actions/workflows/build.yaml/badge.svg)](https://github.com/Roshick/manifest-maestro/actions/workflows/build.yaml)
+- Go Report Card: [![Go Report Card](https://goreportcard.com/badge/github.com/Roshick/manifest-maestro)](https://goreportcard.com/report/github.com/Roshick/manifest-maestro)
+- Go: 1.27+ (see [go.mod](go.mod))
+- License: MIT
+- Image: `ghcr.io/roshick/manifest-maestro`, published by CI on every release
+- Releases: automatic semantic versioning via [go-semantic-release](https://github.com/go-semantic-release/semantic-release)
+- API reference: served by the app at `GET /swagger-ui/api/openapi.yaml`
 
 ## Motivation
 Platform & infra teams often need consistent, fast, reproducible Kubernetes manifest generation for CI pipelines, previews, and policy checks. Combining Helm and Kustomize sources (including remote Git and OCI/image-backed Helm repositories) reliably is non‑trivial. `manifest-maestro` centralizes retrieval, dependency handling, value merging, rendering, and uniform error responses with optional Redis synchronization for horizontal scaling.
@@ -304,7 +303,7 @@ Update OpenAPI (external module `manifest-maestro-api`): bump version in `go.mod
 ## Testing
 - Mocks under `test/mock/*` for deterministic unit tests (git, helmremote, clock)
 - Focus service tests on provider/render behavior using injected caches
-- Add integration tests for value file precedence and manifest injections (TODO: contribute more examples)
+- Contributions welcome: integration tests for value file precedence and manifest injection edge cases
 
 ## Performance Notes
 - Caching reduces redundant remote fetches (commit hashes & chart digests are immutable)
