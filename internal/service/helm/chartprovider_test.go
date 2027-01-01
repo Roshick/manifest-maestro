@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/chart/loader/archive"
 
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
@@ -46,7 +48,12 @@ func setupChartProvider(t *testing.T) (*helm.ChartProvider, *helmremotemock.Char
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, indexCacheMock)
-	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
+	helmChartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		chartCacheMock,
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 	return provider, chartRemoteMock, gitMock
@@ -87,7 +94,12 @@ func TestChartProvider_GetHelmChart_GitReference_NoDependencies(t *testing.T) {
 	indexCacheMock := cachemock.New[cache.IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, indexCacheMock)
-	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
+	helmChartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		chartCacheMock,
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	provider := helm.NewChartProvider(helmChartCache, gitRepoCache)
 
@@ -122,7 +134,12 @@ func TestChartProvider_GetHelmChart_HelmRepoReference_NoDependencies(t *testing.
 	gitMock := gitmock.NewMock()
 
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, indexCacheMock)
-	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
+	helmChartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		chartCacheMock,
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 	gitRepoCache := cache.NewGitRepositoryCache(
 		gitMock, gitRefCacheMock, gitCacheMock, cachemock.New[map[string][]byte](),
 	)
@@ -165,7 +182,12 @@ func TestChartProvider_GetHelmChart_WithDependencies(t *testing.T) {
 	gitMock := gitmock.NewMock()
 
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, indexCacheMock)
-	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
+	helmChartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		chartCacheMock,
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 	gitRepoCache := cache.NewGitRepositoryCache(
 		gitMock, gitRefCacheMock, gitCacheMock, cachemock.New[map[string][]byte](),
 	)
@@ -217,7 +239,12 @@ func TestChartProvider_GetHelmChart_MultipleDependencies(t *testing.T) {
 	gitMock := gitmock.NewMock()
 
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, indexCacheMock)
-	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, chartCacheMock)
+	helmChartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		chartCacheMock,
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 	gitRepoCache := cache.NewGitRepositoryCache(
 		gitMock, gitRefCacheMock, gitCacheMock, cachemock.New[map[string][]byte](),
 	)
@@ -275,7 +302,12 @@ func TestChartProvider_GetHelmChart_DependencyExceedsDecompressionBudget(t *test
 	chartRemoteMock.AddChart("oci://example.com/deps/dep-chart:2.0.0", depTarball)
 
 	indexCache := cache.NewHelmIndexCache(helmremotemock.NewIndexMock(), cachemock.New[cache.IndexLookup]())
-	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	helmChartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 	gitRepoCache := cache.NewGitRepositoryCache(
 		gitmock.NewMock(), cachemock.New[string](), cachemock.New[[]byte](), cachemock.New[map[string][]byte](),
 	)
@@ -314,7 +346,12 @@ func TestChartProvider_GetHelmChart_RepeatedCalls_DoNotShareParsedState(t *testi
 	chartRemoteMock.AddChart("oci://example.com/deps/dep-chart:2.0.0", depTarball)
 
 	indexCache := cache.NewHelmIndexCache(helmremotemock.NewIndexMock(), cachemock.New[cache.IndexLookup]())
-	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	helmChartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 	gitRepoCache := cache.NewGitRepositoryCache(
 		gitmock.NewMock(), cachemock.New[string](), cachemock.New[[]byte](), cachemock.New[map[string][]byte](),
 	)

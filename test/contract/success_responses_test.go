@@ -9,6 +9,8 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/stretchr/testify/require"
 
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
@@ -38,7 +40,12 @@ func newHelmProviders(t *testing.T) (*helm.ChartProvider, *helm.ChartRenderer, s
 	indexRemoteMock := helmremotemock.NewIndexMock()
 
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
-	helmChartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	helmChartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	gitMock := gitmock.NewMock()
 	gitRepoCache := cache.NewGitRepositoryCache(

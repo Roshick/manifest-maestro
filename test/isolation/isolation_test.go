@@ -108,7 +108,12 @@ entries:
 		aucache.NewNativeCache[map[string][]byte](),
 	)
 	helmIndexCache := cache.NewHelmIndexCache(indexMock, aucache.NewNativeCache[cache.IndexLookup]())
-	helmChartCache := cache.NewHelmChartCache(chartMock, helmIndexCache, aucache.NewMemoryCache[[]byte]())
+	helmChartCache := cache.NewHelmChartCache(
+		chartMock,
+		helmIndexCache,
+		aucache.NewMemoryCache[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	router := chi.NewRouter()
 	controller.NewV1Controller(nil,

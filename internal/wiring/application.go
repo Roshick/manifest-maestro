@@ -369,7 +369,12 @@ func (a *Application) createHelmChartCache(_ context.Context) error {
 		if err != nil {
 			return err
 		}
-		a.HelmChartCache = cache.NewHelmChartCache(a.HelmRemote, a.HelmIndexCache, chartCache)
+		// Expanded chart files are per-instance derived data: sharing them
+		// through Redis would cost a JSON round trip per access, which is
+		// exactly the work this cache removes. The underlying tarball cache
+		// stays shared.
+		filesCache := aucache.NewNativeCache[map[string][]byte]()
+		a.HelmChartCache = cache.NewHelmChartCache(a.HelmRemote, a.HelmIndexCache, chartCache, filesCache)
 	}
 	return nil
 }

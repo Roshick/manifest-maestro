@@ -233,7 +233,12 @@ entries:
 				remote.passThrough.Store(false)
 			}
 			chartCache := newGetOrSetProbe(aucache.NewMemoryCache[[]byte](), helmStampedeRequestCount)
-			helmChartCache := cache.NewHelmChartCache(remote, index, chartCache)
+			helmChartCache := cache.NewHelmChartCache(
+				remote,
+				index,
+				chartCache,
+				aucache.NewNativeCache[map[string][]byte](),
+			)
 			chartReference := openapi.HelmChartRepositoryChartReference{
 				RepositoryURL: testCase.repositoryURL,
 				ChartName:     "mychart",

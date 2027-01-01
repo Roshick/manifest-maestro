@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+
 	"github.com/Roshick/manifest-maestro/internal/repository/remote"
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
@@ -170,7 +172,12 @@ func TestContract_UpstreamFailureReturns502(t *testing.T) {
 	indexRemoteMock.FailWith = upstreamErr
 
 	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
-	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	chartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
