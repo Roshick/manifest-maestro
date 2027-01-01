@@ -1,4 +1,4 @@
-//nolint:testpackage // references the unexported referenceCacheTTL production constant
+//nolint:testpackage // references the unexported defaultReferenceCacheTTL production constant
 package cache
 
 import (
@@ -363,7 +363,7 @@ func TestGitRepositoryCache_RefreshesReferenceAfterTTL(t *testing.T) {
 		assert.Equal(t, []byte("first"), tarball)
 
 		resolvedHash = secondHash
-		time.Sleep(referenceCacheTTL - time.Nanosecond)
+		time.Sleep(defaultReferenceCacheTTL - time.Nanosecond)
 		tarball, err = gitRepoCache.RetrieveRepository(ctx, repositoryURL, "main")
 		require.NoError(t, err)
 		assert.Equal(t, []byte("first"), tarball, "a resolved reference is reused within its TTL")
@@ -375,6 +375,50 @@ func TestGitRepositoryCache_RefreshesReferenceAfterTTL(t *testing.T) {
 		assert.Equal(t, []byte("second"), tarball, "a reference is resolved again once its TTL has elapsed")
 		assert.Equal(t, int32(2), gitMock.ToHashCallCount.Load())
 		assert.Equal(t, int32(0), gitMock.CloneCommitCallCount.Load())
+	})
+}
+
+func TestGitRepositoryCache_WithReferenceCacheTTLOverridesDefault(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const repositoryURL = "https://example.com/repo.git"
+		const firstHash = "abc123commithashthatisfortycharactersss"
+		const secondHash = "def456commithashthatisfortycharactersss"
+		ctx := context.Background()
+
+		resolvedHash := firstHash
+		gitMock := gitmock.NewMock().
+			WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
+				return resolvedHash, nil
+			})
+		tarballCache := aucache.NewMemoryCache[[]byte]()
+		require.NoError(t, tarballCache.Set(ctx, repositoryURL+"|"+firstHash, []byte("first"), 0))
+		require.NoError(t, tarballCache.Set(ctx, repositoryURL+"|"+secondHash, []byte("second"), 0))
+		gitRepoCache := NewGitRepositoryCache(
+			gitMock, aucache.NewMemoryCache[string](), tarballCache, aucache.NewNativeCache[map[string][]byte](),
+			WithReferenceCacheTTL(2*time.Second),
+		)
+
+		tarball, err := gitRepoCache.RetrieveRepository(ctx, repositoryURL, "main")
+		require.NoError(t, err)
+		assert.Equal(t, []byte("first"), tarball)
+
+		resolvedHash = secondHash
+
+		// Still within the configured 2s TTL: the stale mapping is served.
+		time.Sleep(time.Second)
+		tarball, err = gitRepoCache.RetrieveRepository(ctx, repositoryURL, "main")
+		require.NoError(t, err)
+		assert.Equal(t, []byte("first"), tarball)
+		assert.Equal(t, int32(1), gitMock.ToHashCallCount.Load())
+
+		// Past the configured TTL: the reference is resolved again, long
+		// before the default 30s would have expired.
+		time.Sleep(time.Second + time.Nanosecond)
+		tarball, err = gitRepoCache.RetrieveRepository(ctx, repositoryURL, "main")
+		require.NoError(t, err)
+		assert.Equal(t, []byte("second"), tarball)
+		assert.Equal(t, int32(2), gitMock.ToHashCallCount.Load())
 	})
 }
 

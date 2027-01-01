@@ -346,7 +346,10 @@ func (a *Application) createGitRepositoryCache(_ context.Context) error {
 		// Redis would cost a JSON round trip per access, which is exactly the
 		// work this cache removes. The underlying tarball cache stays shared.
 		filesCache := aucache.NewNativeCache[map[string][]byte]()
-		a.GitRepositoryCache = cache.NewGitRepositoryCache(a.Git, refCache, tarballCache, filesCache)
+		a.GitRepositoryCache = cache.NewGitRepositoryCache(
+			a.Git, refCache, tarballCache, filesCache,
+			cache.WithReferenceCacheTTL(a.ApplicationCfg.GitReferenceCacheTTL),
+		)
 	}
 	return nil
 }
