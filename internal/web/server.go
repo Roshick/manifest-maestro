@@ -34,6 +34,10 @@ const (
 	defaultWriteTimeout        = 120 * time.Second
 	defaultIdleTimeout         = 120 * time.Second
 	defaultShutdownGracePeriod = 30 * time.Second
+
+	// responseCompressionLevel is the gzip level used for responses; 5 is
+	// chi's recommended balance between compression ratio and CPU.
+	responseCompressionLevel = 5
 )
 
 type Server struct {
@@ -118,6 +122,12 @@ func (s *Server) setupRootMiddlewares(_ context.Context) {
 	s.Router.Use(tracing.NewTracingLoggerMiddleware(nil))
 
 	s.Router.Use(metrics.NewRequestMetricsMiddleware(nil))
+
+	// Response bodies are JSON documents carrying rendered manifests, which
+	// gzip well (typically 5-10x smaller). Only applied when the client
+	// advertises support via Accept-Encoding. Placed outside the panic
+	// recovery so compressed error responses stay intact.
+	s.Router.Use(middleware.Compress(responseCompressionLevel))
 
 	s.Router.Use(resiliency.NewPanicRecoveryMiddleware(&resiliency.PanicRecoveryMiddlewareOptions{
 		ErrorResponse: &controller.APIError{
