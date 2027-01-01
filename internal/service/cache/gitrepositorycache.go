@@ -16,17 +16,30 @@ import (
 )
 
 const (
-	// referenceCacheTTL is how long a resolved ref -> commit hash mapping
+	// defaultReferenceCacheTTL is how long a resolved ref -> commit hash mapping
 	// is reused before hitting the git remote again. Moving targets
 	// (branches) may serve a slightly stale hash for up to this long;
-	// pinned references are unaffected.
-	referenceCacheTTL = 30 * time.Second
+	// pinned references are unaffected. Override with WithReferenceCacheTTL.
+	defaultReferenceCacheTTL = 30 * time.Second
 	// tarballCacheRetention and filesCacheRetention share a lifetime: the
 	// expanded files are derived from the tarball, so refreshing one without
 	// the other could serve a mix of commits.
 	tarballCacheRetention = 15 * time.Minute
 	filesCacheRetention   = 15 * time.Minute
 )
+
+// GitRepositoryCacheOption overrides a default of the GitRepositoryCache.
+type GitRepositoryCacheOption func(*GitRepositoryCache)
+
+// WithReferenceCacheTTL sets how long a resolved ref -> commit hash mapping
+// is reused before hitting the git remote again (default: 30s). Moving targets
+// (branches) may serve a slightly stale hash for up to this long; pinned
+// references are unaffected.
+func WithReferenceCacheTTL(ttl time.Duration) GitRepositoryCacheOption {
+	return func(c *GitRepositoryCache) {
+		c.refCacheTTL = ttl
+	}
+}
 
 type Git interface {
 	CloneCommit(context.Context, string, string) (*git.Repository, error)
@@ -45,6 +58,9 @@ type GitRepositoryCache struct {
 	// once during extraction and only ever read; callers materialize them
 	// into per-request filesystems, which copy the content on write.
 	filesCache aucache.Cache[map[string][]byte]
+	// refCacheTTL bounds how long the resolved ref -> commit hash mapping is
+	// reused; see WithReferenceCacheTTL.
+	refCacheTTL time.Duration
 }
 
 func NewGitRepositoryCache(
@@ -52,13 +68,19 @@ func NewGitRepositoryCache(
 	refCache aucache.Cache[string],
 	tarballCache aucache.Cache[[]byte],
 	filesCache aucache.Cache[map[string][]byte],
+	opts ...GitRepositoryCacheOption,
 ) *GitRepositoryCache {
-	return &GitRepositoryCache{
+	c := &GitRepositoryCache{
 		git:          git,
 		refCache:     refCache,
 		tarballCache: tarballCache,
 		filesCache:   filesCache,
+		refCacheTTL:  defaultReferenceCacheTTL,
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 func (c *GitRepositoryCache) RetrieveRepository(
@@ -143,7 +165,7 @@ func (c *GitRepositoryCache) toHashCached(
 	lookupKey := c.cacheKey(repositoryURL, gitReference)
 	hash, err := c.refCache.GetOrSet(ctx, lookupKey, func(loadCtx context.Context) (string, error) {
 		return c.git.ToHash(loadCtx, repositoryURL, gitReference)
-	}, referenceCacheTTL)
+	}, c.refCacheTTL)
 	if err != nil {
 		return "", err
 	}

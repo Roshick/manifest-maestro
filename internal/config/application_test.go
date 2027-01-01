@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -78,6 +79,35 @@ func TestObtainValuesFromEnv_EnableProfiler(t *testing.T) {
 		cfg := config.NewApplicationConfig()
 		require.NoError(t, cfg.ObtainValuesFromEnv())
 		require.True(t, cfg.EnableProfiler)
+	})
+}
+
+//
+//nolint:paralleltest // subtests use t.Setenv, which forbids t.Parallel
+func TestObtainValuesFromEnv_GitReferenceCacheTTL(t *testing.T) {
+	setValidGitHubConfig(t)
+
+	t.Run("defaults to 30s", func(t *testing.T) {
+		cfg := config.NewApplicationConfig()
+		require.NoError(t, cfg.ObtainValuesFromEnv())
+		require.Equal(t, 30*time.Second, cfg.GitReferenceCacheTTL)
+	})
+
+	t.Run("parsed from env", func(t *testing.T) {
+		t.Setenv("GIT_REFERENCE_CACHE_TTL", "2m")
+
+		cfg := config.NewApplicationConfig()
+		require.NoError(t, cfg.ObtainValuesFromEnv())
+		require.Equal(t, 2*time.Minute, cfg.GitReferenceCacheTTL)
+	})
+
+	t.Run("non-positive value is rejected", func(t *testing.T) {
+		t.Setenv("GIT_REFERENCE_CACHE_TTL", "0s")
+
+		cfg := config.NewApplicationConfig()
+		err := cfg.ObtainValuesFromEnv()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "GIT_REFERENCE_CACHE_TTL")
 	})
 }
 

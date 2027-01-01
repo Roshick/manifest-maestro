@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"time"
 
 	"helm.sh/helm/v4/pkg/getter"
 	"helm.sh/helm/v4/pkg/registry"
@@ -66,6 +67,12 @@ type ApplicationConfig struct {
 	GitHubAppInstallationID int64          `env:"GITHUB_APP_INSTALLATION_ID"`
 	GitHubAppPrivateKey     rsa.PrivateKey `env:"GITHUB_APP_PRIVATE_KEY"`
 
+	// GitReferenceCacheTTL controls how long a resolved git ref -> commit hash
+	// mapping is reused before hitting the git remote again. Moving targets
+	// (branches) may serve a slightly stale hash for up to this long; pinned
+	// references are unaffected. Must be positive.
+	GitReferenceCacheTTL time.Duration `env:"GIT_REFERENCE_CACHE_TTL" envDefault:"30s"`
+
 	// TracesExporter selects the OpenTelemetry trace exporter. TracesExporterOTLP
 	// (default) exports spans via OTLP/gRPC using the standard
 	// OTEL_EXPORTER_OTLP_* environment variables; TracesExporterNone disables
@@ -94,6 +101,9 @@ func (c *ApplicationConfig) ObtainValuesFromEnv() error {
 		return fmt.Errorf(
 			"GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY are required for GitHub chart sources",
 		)
+	}
+	if c.GitReferenceCacheTTL <= 0 {
+		return fmt.Errorf("GIT_REFERENCE_CACHE_TTL must be a positive duration")
 	}
 	exporter := strings.ToLower(c.TracesExporter)
 	if exporter != TracesExporterOTLP && exporter != TracesExporterNone {
