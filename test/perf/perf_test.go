@@ -212,9 +212,10 @@ func loadScenario(t testing.TB, dir string) (http.Handler, []request, *remoteSta
 		gitMock,
 		aucache.NewMemoryCache[string](),
 		aucache.NewMemoryCache[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
 	)
-	helmIndexCache := cache.NewHelmIndexCache(remote, aucache.NewMemoryCache[[]byte]())
-	helmChartCache := cache.NewHelmChartCache(remote, helmIndexCache, aucache.NewMemoryCache[[]byte]())
+	helmIndexCache := cache.NewHelmIndexCache(remote, aucache.NewNativeCache[cache.IndexLookup]())
+	helmChartCache := cache.NewHelmChartCache(remote, helmIndexCache, aucache.NewMemoryCache[[]byte](), aucache.NewNativeCache[map[string][]byte]())
 	router := chi.NewRouter()
 	controller.NewV1Controller(nil,
 		helm.NewChartProvider(helmChartCache, gitRepositoryCache), helm.NewChartRenderer(nil),

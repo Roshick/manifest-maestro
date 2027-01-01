@@ -2,15 +2,14 @@
 
 One service to fetch, compose, and render Kubernetes manifests from Helm charts & Kustomizations with caching, observability, and a clean JSON/OpenAPI interface.
 
-## Status & Badges (placeholders)
-- Build: ![build](https://img.shields.io/badge/build-passing-brightgreen)  
-- Go Version: 1.27  
-- Coverage: _coming soon_  
-- License: MIT  
-- Release: _coming soon_  
-- Docker Image: _coming soon_  
-- Go Report Card: _coming soon_  
-- OpenAPI: `GET /swagger-ui/api/openapi.yaml`
+## Status
+- Build: [![build](https://github.com/Roshick/manifest-maestro/actions/workflows/build.yaml/badge.svg)](https://github.com/Roshick/manifest-maestro/actions/workflows/build.yaml)
+- Go Report Card: [![Go Report Card](https://goreportcard.com/badge/github.com/Roshick/manifest-maestro)](https://goreportcard.com/report/github.com/Roshick/manifest-maestro)
+- Go: 1.27+ (see [go.mod](go.mod))
+- License: MIT
+- Image: `ghcr.io/roshick/manifest-maestro`, published by CI on every release
+- Releases: automatic semantic versioning via [go-semantic-release](https://github.com/go-semantic-release/semantic-release)
+- API reference: served by the app at `GET /swagger-ui/api/openapi.yaml`
 
 ## Motivation
 Platform & infra teams often need consistent, fast, reproducible Kubernetes manifest generation for CI pipelines, previews, and policy checks. Combining Helm and Kustomize sources (including remote Git and OCI/image-backed Helm repositories) reliably is non‑trivial. `manifest-maestro` centralizes retrieval, dependency handling, value merging, rendering, and uniform error responses with optional Redis synchronization for horizontal scaling.
@@ -244,11 +243,18 @@ Error sample (chart not found): returns JSON:
 - `POST /rest/api/v1/kustomize/actions/render-kustomization`
 
 ## Caching Strategy
-- Git repositories: 5m TTL – keyed by `repositoryURL|commitHash`
-- Helm repository indexes: 5m TTL – keyed by repository URL
+- Git ref → commit hash: 30s TTL – keyed by `repositoryURL|gitReference`
+- Git repository tarballs: 15m TTL – keyed by `repositoryURL|commitHash`
+- Expanded git repository files: 15m TTL – keyed by `repositoryURL|commitHash` (native, per instance)
+- Helm repository indexes: 15m TTL – keyed by repository URL (native, per instance)
 - Helm charts (OCI): 5m TTL – keyed by fully qualified OCI reference (including version tag)
 - Helm charts (HTTP): 15m TTL – keyed by `chartURL|digest`
+- Expanded Helm chart files: same TTL as their chart entry – keyed like the chart (native, per instance)
 Mechanism: abstraction from `go-autumn-synchronization` offering in‑memory or Redis (select via `SYNCHRONIZATION_METHOD`). Invalidation: time‑based only (no manual purge API yet). Git commit resolution ensures immutability -> safe longer TTLs.
+
+Caches only ever hold immutable bytes or immutable derived projections, and every render materializes its own filesystem, so concurrent requests cannot observe each other's mutations. The derived caches above (expanded git files, expanded chart files, parsed index lookups) are backed by the native (non‑JSON) `go-autumn-synchronization` cache and are kept per instance on purpose: sharing them through Redis would cost a JSON round trip per access – exactly the overhead these caches remove. The underlying shareable data (tarball bytes, chart bytes, resolved refs) stays in the Redis‑synchronizable cache, so a Redis deployment still shares the expensive remote fetches while each instance parses cheaply once per retention window.
+
+Measured effect on a large fixture (~1.8 MB repo, ~725 KB index with ~3000 chart entries; see `test/perf`): warm HTTP chart renders dropped from ~27 ms to ~0.16 ms (the parsed index is reused instead of re-parsed per request), chart metadata from ~10 ms to ~1.8 ms, and Kustomize renders from ~16 ms to ~7.6 ms (expanded files are reused and materialized per request without re-extracting the tarball). Expanded chart files remove the per-request gzip+tar extraction for Helm renders too: ~19% fewer bytes allocated per warm render on a small chart, and ~8.7 ms and ~3.7 MB saved per warm request on a local 3.3 MB chart fixture. Manifest sorting parses every rendered document exactly once (helm parses each document twice, once for its head and once for the response) and builds the kind ordering map once per sort instead of once per comparison: ~10% faster warm OCI renders with ~14% fewer allocations on a small chart, and ~36% faster (~64 ms) with ~42% fewer allocations per warm request on a local 3.3 MB chart fixture, with byte-identical responses.
 
 When Redis is selected, it is connected lazily and every cache call is bounded by a 3s timeout. If Redis is unreachable, slow, or failing, calls transparently fall back to the in‑memory cache (same TTLs) while Redis is retried every 30s – a Redis outage degrades performance but does not fail requests.
 
@@ -297,7 +303,7 @@ Update OpenAPI (external module `manifest-maestro-api`): bump version in `go.mod
 ## Testing
 - Mocks under `test/mock/*` for deterministic unit tests (git, helmremote, clock)
 - Focus service tests on provider/render behavior using injected caches
-- Add integration tests for value file precedence and manifest injections (TODO: contribute more examples)
+- Contributions welcome: integration tests for value file precedence and manifest injection edge cases
 
 ## Performance Notes
 - Caching reduces redundant remote fetches (commit hashes & chart digests are immutable)

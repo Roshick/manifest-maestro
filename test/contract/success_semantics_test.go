@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+
 	"github.com/Roshick/manifest-maestro/internal/service/cache"
 	"github.com/Roshick/manifest-maestro/internal/service/helm"
 	"github.com/Roshick/manifest-maestro/internal/service/kustomize"
@@ -54,8 +56,13 @@ func TestContract_HelmChartVersionOmittedResolvesNewestViaIndex(t *testing.T) {
 	indexRemoteMock := helmremotemock.NewIndexMock()
 	indexRemoteMock.AddIndex(helmRepoURL, []byte(twoVersionIndex))
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -98,8 +105,13 @@ func TestContract_HelmValuesVersusStringValuesMergeSemantics(t *testing.T) {
 	chartRemoteMock.AddChart(chartBaseURL+"/portchart:1.0.0", tarball)
 	indexRemoteMock := helmremotemock.NewIndexMock()
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),

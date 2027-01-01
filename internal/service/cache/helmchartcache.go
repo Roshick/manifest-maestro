@@ -33,86 +33,153 @@ type HelmChartCache struct {
 	helmRemote     HelmChartRemote
 	helmIndexCache *HelmIndexCache
 	chartCache     aucache.Cache[[]byte]
+	// filesCache holds the expanded chart files (member path to content) per
+	// chart, so a cache hit does not pay gzip decompression and tar parsing
+	// again. Cached values are immutable by contract: they are built once
+	// during extraction and only ever read; callers materialize them into
+	// per-request filesystems, which copy the content on write.
+	filesCache aucache.Cache[map[string][]byte]
 }
 
 func NewHelmChartCache(
 	helmRemote HelmChartRemote,
 	helmIndexCache *HelmIndexCache,
 	chartCache aucache.Cache[[]byte],
+	filesCache aucache.Cache[map[string][]byte],
 ) *HelmChartCache {
 	return &HelmChartCache{
 		helmRemote:     helmRemote,
 		helmIndexCache: helmIndexCache,
 		chartCache:     chartCache,
+		filesCache:     filesCache,
 	}
+}
+
+// chartResolution identifies where a chart lives and under which cache key
+// its tarball and expanded files are stored.
+type chartResolution struct {
+	chartURL  *url.URL
+	cacheKey  string
+	retention time.Duration
 }
 
 func (c *HelmChartCache) RetrieveChart(
 	ctx context.Context,
 	chartReference openapi.HelmChartRepositoryChartReference,
 ) ([]byte, error) {
-	if strings.HasPrefix(chartReference.RepositoryURL, "https://") ||
-		strings.HasPrefix(chartReference.RepositoryURL, "http://") {
-		return c.retrieveHelmChartViaHTTP(ctx, chartReference)
-	} else if strings.HasPrefix(
-		chartReference.RepositoryURL,
-		"oci://",
-	) {
-		return c.retrieveHelmChartViaOCI(ctx, chartReference)
+	resolution, err := c.resolveChart(ctx, chartReference)
+	if err != nil {
+		return nil, err
 	}
-	return nil, NewInvalidHelmRepositoryURLError(chartReference.RepositoryURL)
+	return c.retrieveChart(ctx, resolution.chartURL, resolution.cacheKey, resolution.retention)
 }
 
+// RetrieveChartToFileSystem materializes the chart of the given reference
+// into a fresh filesystem. Expanded files are served from the files cache
+// when possible, so repeated requests do not decompress and unpack the
+// tarball again. The filesystem receives copies of the cached content, so
+// callers may modify it without affecting the cache or other requests.
 func (c *HelmChartCache) RetrieveChartToFileSystem(
 	ctx context.Context,
 	chartReference openapi.HelmChartRepositoryChartReference,
 	fileSystem *filesystem.FileSystem,
 ) error {
-	tarball, err := c.RetrieveChart(ctx, chartReference)
+	resolution, err := c.resolveChart(ctx, chartReference)
 	if err != nil {
 		return err
 	}
-	if err = targz.Extract(ctx, fileSystem, bytes.NewBuffer(tarball), fileSystem.Root); err != nil {
+
+	files, err := c.filesCache.GetOrSet(
+		ctx,
+		resolution.cacheKey,
+		func(loadCtx context.Context) (map[string][]byte, error) {
+			tarball, tarballErr := c.retrieveChart(
+				loadCtx,
+				resolution.chartURL,
+				resolution.cacheKey,
+				resolution.retention,
+			)
+			if tarballErr != nil {
+				return nil, tarballErr
+			}
+			return targz.ExtractToFiles(loadCtx, bytes.NewReader(tarball))
+		},
+		resolution.retention,
+	)
+	if err != nil {
 		return err
+	}
+	if files == nil {
+		return fmt.Errorf("cache returned no helm chart files for key '%s'", resolution.cacheKey)
+	}
+
+	// kyaml copies content when creating a file, so the cached byte slices are
+	// never aliased by the filesystem and request-side modifications cannot
+	// reach the cache.
+	for name, content := range *files {
+		if err = fileSystem.WriteFile(fileSystem.Join(fileSystem.Root, name), content); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func (c *HelmChartCache) retrieveHelmChartViaOCI(
+// resolveChart maps a chart reference to its remote URL and cache identity
+// without fetching the chart itself.
+func (c *HelmChartCache) resolveChart(
 	ctx context.Context,
 	chartReference openapi.HelmChartRepositoryChartReference,
-) ([]byte, error) {
+) (chartResolution, error) {
+	if strings.HasPrefix(chartReference.RepositoryURL, "https://") ||
+		strings.HasPrefix(chartReference.RepositoryURL, "http://") {
+		return c.resolveChartViaHTTP(ctx, chartReference)
+	} else if strings.HasPrefix(
+		chartReference.RepositoryURL,
+		"oci://",
+	) {
+		return c.resolveChartViaOCI(chartReference)
+	}
+	return chartResolution{}, NewInvalidHelmRepositoryURLError(chartReference.RepositoryURL)
+}
+
+func (c *HelmChartCache) resolveChartViaOCI(
+	chartReference openapi.HelmChartRepositoryChartReference,
+) (chartResolution, error) {
 	//nolint:gosec // url.JoinPath builds an http(s) URL, not a filesystem path; traversal elements are cleaned by the url package
 	chartURL, err := url.JoinPath(chartReference.RepositoryURL, chartReference.ChartName)
 	if err != nil {
-		return nil, NewInvalidHelmRepositoryURLErrorWithCause(chartReference.RepositoryURL, err)
+		return chartResolution{}, NewInvalidHelmRepositoryURLErrorWithCause(chartReference.RepositoryURL, err)
 	}
 
 	parsedURL, err := url.Parse(chartURL)
 	if err != nil {
-		return nil, NewInvalidHelmRepositoryURLErrorWithCause(chartReference.RepositoryURL, err)
+		return chartResolution{}, NewInvalidHelmRepositoryURLErrorWithCause(chartReference.RepositoryURL, err)
 	}
 
 	if chartReference.ChartVersion != nil {
 		parsedURL.Path = fmt.Sprintf("%s:%s", parsedURL.Path, *chartReference.ChartVersion)
 	}
 
-	return c.retrieveChart(ctx, parsedURL, parsedURL.String(), ociChartRetention)
+	return chartResolution{
+		chartURL:  parsedURL,
+		cacheKey:  parsedURL.String(),
+		retention: ociChartRetention,
+	}, nil
 }
 
-func (c *HelmChartCache) retrieveHelmChartViaHTTP(
+func (c *HelmChartCache) resolveChartViaHTTP(
 	ctx context.Context,
 	chartReference openapi.HelmChartRepositoryChartReference,
-) ([]byte, error) {
+) (chartResolution, error) {
 	index, err := c.helmIndexCache.RetrieveIndex(ctx, chartReference.RepositoryURL)
 	if err != nil {
-		return nil, err
+		return chartResolution{}, err
 	}
 
 	chartVersion := utils.DefaultIfNil(chartReference.ChartVersion, "")
 	chartEntry, err := index.Get(chartReference.ChartName, chartVersion)
 	if err != nil || len(chartEntry.URLs) == 0 {
-		return nil, helmremote.NewRepositoryChartNotFoundError(
+		return chartResolution{}, helmremote.NewRepositoryChartNotFoundError(
 			chartReference.RepositoryURL,
 			chartReference.ChartName,
 			chartVersion,
@@ -128,7 +195,7 @@ func (c *HelmChartCache) retrieveHelmChartViaHTTP(
 			// The chart URL came from the index content served by the
 			// repository, so a broken URL is invalid upstream content (502),
 			// not bad client input.
-			return nil, NewInvalidHelmIndexError(chartReference.RepositoryURL, err)
+			return chartResolution{}, NewInvalidHelmIndexError(chartReference.RepositoryURL, err)
 		}
 	}
 
@@ -136,10 +203,14 @@ func (c *HelmChartCache) retrieveHelmChartViaHTTP(
 	if err != nil {
 		// Same as above: a malformed chart URL in the index is an upstream
 		// content failure.
-		return nil, NewInvalidHelmIndexError(chartReference.RepositoryURL, err)
+		return chartResolution{}, NewInvalidHelmIndexError(chartReference.RepositoryURL, err)
 	}
 
-	return c.retrieveChart(ctx, parsedURL, c.cacheKey(parsedURL, chartEntry.Digest), helmChartRetention)
+	return chartResolution{
+		chartURL:  parsedURL,
+		cacheKey:  c.cacheKey(parsedURL, chartEntry.Digest),
+		retention: helmChartRetention,
+	}, nil
 }
 
 func (c *HelmChartCache) retrieveChart(

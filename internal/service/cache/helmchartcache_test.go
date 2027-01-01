@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/pkg/filesystem"
 	"github.com/Roshick/manifest-maestro/pkg/targz"
@@ -20,11 +22,11 @@ func TestHelmChartCache_RetrieveChart_InvalidScheme(t *testing.T) {
 	t.Parallel()
 	chartMock := helmremotemock.NewChartMock()
 	indexMock := helmremotemock.NewIndexMock()
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
-	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock)
+	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock, aucache.NewNativeCache[map[string][]byte]())
 
 	_, err := chartCache.RetrieveChart(context.Background(), openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "ftp://example.com/charts",
@@ -43,11 +45,11 @@ func TestHelmChartCache_RetrieveChart_OCI_CacheMiss(t *testing.T) {
 	chartMock.AddChart("oci://example.com/charts/mychart:1.0.0", []byte("chart-data"))
 
 	indexMock := helmremotemock.NewIndexMock()
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
-	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock)
+	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock, aucache.NewNativeCache[map[string][]byte]())
 
 	chartBytes, err := chartCache.RetrieveChart(ctx, openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "oci://example.com/charts",
@@ -67,11 +69,11 @@ func TestHelmChartCache_RetrieveChart_OCI_CacheHit(t *testing.T) {
 	chartMock.AddChart("oci://example.com/charts/mychart:1.0.0", []byte("chart-data"))
 
 	indexMock := helmremotemock.NewIndexMock()
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
-	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock)
+	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock, aucache.NewNativeCache[map[string][]byte]())
 
 	ref := openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "oci://example.com/charts",
@@ -103,11 +105,11 @@ func TestHelmChartCache_RetrieveChartToFileSystem(t *testing.T) {
 	chartMock.AddChart("oci://example.com/charts/mychart:1.0.0", tarball)
 
 	indexMock := helmremotemock.NewIndexMock()
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
-	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock)
+	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock, aucache.NewNativeCache[map[string][]byte]())
 
 	destFS := filesystem.New()
 	err := chartCache.RetrieveChartToFileSystem(ctx, openapi.HelmChartRepositoryChartReference{
@@ -119,6 +121,93 @@ func TestHelmChartCache_RetrieveChartToFileSystem(t *testing.T) {
 
 	// Verify extracted content
 	assert.True(t, destFS.Exists(destFS.Join(destFS.Root, "mychart", "Chart.yaml")))
+}
+
+func TestHelmChartCache_RetrieveChartToFileSystem_ServesFilesFromCache(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	tarball := createTestChartTarball(t)
+
+	chartMock := helmremotemock.NewChartMock()
+	chartMock.AddChart("oci://example.com/charts/mychart:1.0.0", tarball)
+
+	indexMock := helmremotemock.NewIndexMock()
+	indexCache := NewHelmIndexCache(indexMock, cachemock.New[IndexLookup]())
+	chartCache := NewHelmChartCache(
+		chartMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
+
+	ref := openapi.HelmChartRepositoryChartReference{
+		RepositoryURL: "oci://example.com/charts",
+		ChartName:     "mychart",
+		ChartVersion:  new("1.0.0"),
+	}
+
+	firstFS := filesystem.New()
+	require.NoError(t, chartCache.RetrieveChartToFileSystem(ctx, ref, firstFS))
+	require.True(t, firstFS.Exists(firstFS.Join(firstFS.Root, "mychart", "Chart.yaml")))
+
+	// Mutate the first filesystem: the cached files must not notice.
+	require.NoError(t, firstFS.WriteFile(firstFS.Join(firstFS.Root, "mychart", "Chart.yaml"), []byte("mutated")))
+
+	secondFS := filesystem.New()
+	require.NoError(t, chartCache.RetrieveChartToFileSystem(ctx, ref, secondFS))
+
+	// The second retrieval was served from the files cache: the remote was
+	// not fetched again, and the modification of the first request did not
+	// reach the cache.
+	assert.Equal(t, int32(1), chartMock.GetChartCallCount.Load())
+	content, err := secondFS.ReadFile(secondFS.Join(secondFS.Root, "mychart", "Chart.yaml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(content), "name: mychart")
+}
+
+func TestHelmChartCache_RetrieveChartToFileSystem_HTTP_ServesFilesFromCache(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	tarball := createTestChartTarball(t)
+
+	indexMock := helmremotemock.NewIndexMock()
+	indexMock.AddIndex("https://example.com/charts", []byte(`apiVersion: v1
+entries:
+  mychart:
+    - name: mychart
+      version: 1.0.0
+      apiVersion: v2
+      digest: sha256abc123
+      urls:
+        - https://example.com/charts/mychart-1.0.0.tgz
+`))
+
+	chartMock := helmremotemock.NewChartMock()
+	chartMock.AddChart("https://example.com/charts/mychart-1.0.0.tgz", tarball)
+
+	indexCache := NewHelmIndexCache(indexMock, cachemock.New[IndexLookup]())
+	chartCache := NewHelmChartCache(
+		chartMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
+
+	ref := openapi.HelmChartRepositoryChartReference{
+		RepositoryURL: "https://example.com/charts",
+		ChartName:     "mychart",
+		ChartVersion:  new("1.0.0"),
+	}
+
+	for range 2 {
+		destFS := filesystem.New()
+		require.NoError(t, chartCache.RetrieveChartToFileSystem(ctx, ref, destFS))
+		assert.True(t, destFS.Exists(destFS.Join(destFS.Root, "mychart", "Chart.yaml")))
+	}
+
+	assert.Equal(t, int32(1), chartMock.GetChartCallCount.Load())
 }
 
 func TestHelmChartCache_RetrieveChart_HTTP_MalformedChartURLBecomesInvalidIndexError(t *testing.T) {
@@ -140,8 +229,13 @@ entries:
 `))
 
 	chartMock := helmremotemock.NewChartMock()
-	indexCache := NewHelmIndexCache(indexMock, cachemock.New[[]byte]())
-	chartCache := NewHelmChartCache(chartMock, indexCache, cachemock.New[[]byte]())
+	indexCache := NewHelmIndexCache(indexMock, cachemock.New[IndexLookup]())
+	chartCache := NewHelmChartCache(
+		chartMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	_, err := chartCache.RetrieveChart(ctx, openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "https://example.com/charts",
@@ -172,11 +266,11 @@ entries:
 	chartMock := helmremotemock.NewChartMock()
 	chartMock.AddChart("https://example.com/charts/mychart-1.0.0.tgz", []byte("http-chart-data"))
 
-	indexCacheMock := cachemock.New[[]byte]()
+	indexCacheMock := cachemock.New[IndexLookup]()
 	chartCacheMock := cachemock.New[[]byte]()
 
 	indexCache := NewHelmIndexCache(indexMock, indexCacheMock)
-	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock)
+	chartCache := NewHelmChartCache(chartMock, indexCache, chartCacheMock, aucache.NewNativeCache[map[string][]byte]())
 
 	chartBytes, err := chartCache.RetrieveChart(ctx, openapi.HelmChartRepositoryChartReference{
 		RepositoryURL: "https://example.com/charts",

@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v4/pkg/getter"
 
+	aucache "github.com/Roshick/go-autumn-synchronization/cache"
+
 	"github.com/Roshick/manifest-maestro/internal/config"
 	"github.com/Roshick/manifest-maestro/internal/repository/git"
 	"github.com/Roshick/manifest-maestro/internal/repository/helmremote"
@@ -42,8 +44,13 @@ func TestContract_HelmRepositoryNotFoundReturnsDocumented400(t *testing.T) {
 	chartRemoteMock := helmremotemock.NewChartMock()
 	indexRemoteMock := helmremotemock.NewIndexMock() // no index registered
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -83,8 +90,13 @@ func TestContract_HelmChartNotInIndexReturnsDocumented400(t *testing.T) {
 			"        - otherchart-0.1.0.tgz\n",
 	))
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -111,8 +123,13 @@ func TestContract_InvalidHelmRepositoryURLReturnsDocumented400(t *testing.T) {
 	// the mocks stay untouched - the wiring only needs to exist.
 	chartRemoteMock := helmremotemock.NewChartMock()
 	indexRemoteMock := helmremotemock.NewIndexMock()
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -140,7 +157,7 @@ func TestContract_InvalidGitRepositoryURLReturnsDocumented400(t *testing.T) {
 	})
 	require.NoError(t, err)
 	gitRepoCache := cache.NewGitRepositoryCache(
-		gitClient, cachemock.New[string](), cachemock.New[[]byte](),
+		gitClient, cachemock.New[string](), cachemock.New[[]byte](), cachemock.New[map[string][]byte](),
 	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
@@ -173,8 +190,13 @@ func TestContract_HelmRenderFailureReturnsDocumented400(t *testing.T) {
 	chartRemoteMock.AddChart(chartBaseURL+"/mychart:1.0.0", tarball)
 	indexRemoteMock := helmremotemock.NewIndexMock()
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -281,8 +303,13 @@ func TestContract_RedirectPolicyErrorReturnsDocumented400(t *testing.T) {
 		},
 	})
 
-	indexCache := cache.NewHelmIndexCache(realRemote, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(realRemote, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(realRemote, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		realRemote,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -328,8 +355,13 @@ func TestContract_HelmMissingValueFileReturnsDocumented400(t *testing.T) {
 	chartRemoteMock.AddChart(chartBaseURL+"/mychart:1.0.0", tarball)
 	indexRemoteMock := helmremotemock.NewIndexMock()
 
-	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(chartRemoteMock, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(indexRemoteMock, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		chartRemoteMock,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -394,7 +426,9 @@ func TestContract_GitRepositoryNotFoundReturnsDocumented400(t *testing.T) {
 		WithCloneCommit(func(_ context.Context, _ string, _ string) (*gogit.Repository, error) {
 			return nil, git.NewRepositoryNotFoundError("https://github.com/example/repo.git")
 		})
-	gitRepoCache := cache.NewGitRepositoryCache(gitMock, cachemock.New[string](), cachemock.New[[]byte]())
+	gitRepoCache := cache.NewGitRepositoryCache(
+		gitMock, cachemock.New[string](), cachemock.New[[]byte](), cachemock.New[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		KustomizationProvider: kustomize.NewKustomizationProvider(gitRepoCache),
@@ -422,7 +456,9 @@ func TestContract_GitRepositoryReferenceNotFoundReturnsDocumented400(t *testing.
 		WithToHash(func(_ context.Context, repositoryURL string, gitReference string) (string, error) {
 			return "", git.NewRepositoryReferenceNotFoundError(repositoryURL, gitReference)
 		})
-	gitRepoCache := cache.NewGitRepositoryCache(gitMock, cachemock.New[string](), cachemock.New[[]byte]())
+	gitRepoCache := cache.NewGitRepositoryCache(
+		gitMock, cachemock.New[string](), cachemock.New[[]byte](), cachemock.New[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		KustomizationProvider: kustomize.NewKustomizationProvider(gitRepoCache),
@@ -447,8 +483,13 @@ func TestContract_MissingHelmProviderReturnsDocumented400(t *testing.T) {
 
 	// No host providers configured at all: every host is unknown.
 	realRemote := helmremote.New(config.HelmHostProviders{})
-	indexCache := cache.NewHelmIndexCache(realRemote, cachemock.New[[]byte]())
-	chartCache := cache.NewHelmChartCache(realRemote, indexCache, cachemock.New[[]byte]())
+	indexCache := cache.NewHelmIndexCache(realRemote, cachemock.New[cache.IndexLookup]())
+	chartCache := cache.NewHelmChartCache(
+		realRemote,
+		indexCache,
+		cachemock.New[[]byte](),
+		aucache.NewNativeCache[map[string][]byte](),
+	)
 
 	h := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -488,8 +529,13 @@ func TestContract_MalformedIndexContentReturns502(t *testing.T) {
 				},
 			})
 
-			indexCache := cache.NewHelmIndexCache(realRemote, cachemock.New[[]byte]())
-			chartCache := cache.NewHelmChartCache(realRemote, indexCache, cachemock.New[[]byte]())
+			indexCache := cache.NewHelmIndexCache(realRemote, cachemock.New[cache.IndexLookup]())
+			chartCache := cache.NewHelmChartCache(
+				realRemote,
+				indexCache,
+				cachemock.New[[]byte](),
+				aucache.NewNativeCache[map[string][]byte](),
+			)
 
 			h := NewContractRouter(t, ContractRouterOptions{
 				HelmChartProvider: helm.NewChartProvider(chartCache, nil),
@@ -524,8 +570,9 @@ func TestContract_GitSourcePathTraversalReturnsDocumented400(t *testing.T) {
 	helmRouter := NewContractRouter(t, ContractRouterOptions{
 		HelmChartProvider: helm.NewChartProvider(cache.NewHelmChartCache(
 			helmremote.New(config.HelmHostProviders{}),
-			cache.NewHelmIndexCache(helmremote.New(config.HelmHostProviders{}), cachemock.New[[]byte]()),
+			cache.NewHelmIndexCache(helmremote.New(config.HelmHostProviders{}), cachemock.New[cache.IndexLookup]()),
 			cachemock.New[[]byte](),
+			aucache.NewNativeCache[map[string][]byte](),
 		), nil),
 	})
 

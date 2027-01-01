@@ -33,7 +33,7 @@ func TestGitRepositoryCache_RetrieveRepository_CacheMiss(t *testing.T) {
 	refCacheMock := cachemock.New[string]()
 	cacheMock := cachemock.New[[]byte]()
 
-	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock)
+	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock, cachemock.New[map[string][]byte]())
 
 	tarball, err := gitRepoCache.RetrieveRepository(ctx, "https://example.com/repo.git", "refs/heads/main")
 	require.NoError(t, err)
@@ -59,7 +59,7 @@ func TestGitRepositoryCache_RetrieveRepository_CacheHit(t *testing.T) {
 		0,
 	)
 
-	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock)
+	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock, cachemock.New[map[string][]byte]())
 
 	tarball, err := gitRepoCache.RetrieveRepository(ctx, "https://example.com/repo.git", "refs/heads/main")
 	require.NoError(t, err)
@@ -86,7 +86,7 @@ func TestGitRepositoryCache_UsesInjectedReferenceCache(t *testing.T) {
 		gitMock := gitmock.NewMock().WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
 			return commitHash, nil
 		})
-		gitRepoCache := NewGitRepositoryCache(gitMock, refCache, tarballCache)
+		gitRepoCache := NewGitRepositoryCache(gitMock, refCache, tarballCache, cachemock.New[map[string][]byte]())
 
 		tarball, err := gitRepoCache.RetrieveRepository(ctx, repositoryURL, ref)
 		require.NoError(t, err)
@@ -103,7 +103,7 @@ func TestGitRepositoryCache_UsesInjectedReferenceCache(t *testing.T) {
 		gitMock := gitmock.NewMock().WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
 			return commitHash, nil
 		})
-		gitRepoCache := NewGitRepositoryCache(gitMock, refCache, tarballCache)
+		gitRepoCache := NewGitRepositoryCache(gitMock, refCache, tarballCache, cachemock.New[map[string][]byte]())
 
 		_, err := gitRepoCache.RetrieveRepository(ctx, repositoryURL, ref)
 		require.NoError(t, err)
@@ -129,7 +129,7 @@ func TestGitRepositoryCache_RetrieveRepository_ToHashCalledOnce(t *testing.T) {
 	refCacheMock := cachemock.New[string]()
 	cacheMock := cachemock.New[[]byte]()
 
-	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock)
+	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock, cachemock.New[map[string][]byte]())
 
 	_, err := gitRepoCache.RetrieveRepository(ctx, "https://example.com/repo.git", "refs/heads/main")
 	require.NoError(t, err)
@@ -154,7 +154,7 @@ func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_ToHashCallCount(t *te
 	refCacheMock := cachemock.New[string]()
 	cacheMock := cachemock.New[[]byte]()
 
-	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock)
+	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock, cachemock.New[map[string][]byte]())
 
 	fs := filesystem.New()
 	err := gitRepoCache.RetrieveRepositoryToFileSystem(ctx, "https://example.com/repo.git", "refs/heads/main", fs)
@@ -183,7 +183,7 @@ func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_CacheHit(t *testing.T
 	refCacheMock := cachemock.New[string]()
 	cacheMock := cachemock.New[[]byte]()
 
-	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock)
+	gitRepoCache := NewGitRepositoryCache(gitMock, refCacheMock, cacheMock, cachemock.New[map[string][]byte]())
 
 	// First call: cache miss, should clone
 	fs1 := filesystem.New()
@@ -229,6 +229,7 @@ func TestGitRepositoryCache_BranchCloneDoesNotCollideWithPinnedRefLookup(t *test
 			gitMock,
 			aucache.NewMemoryCache[string](),
 			aucache.NewMemoryCache[[]byte](),
+			aucache.NewNativeCache[map[string][]byte](),
 		)
 
 		type result struct {
@@ -303,6 +304,7 @@ func TestGitRepositoryCache_DeduplicatesConcurrentMisses(t *testing.T) {
 			gitMock,
 			aucache.NewMemoryCache[string](),
 			aucache.NewMemoryCache[[]byte](),
+			aucache.NewNativeCache[map[string][]byte](),
 		)
 
 		var wg sync.WaitGroup
@@ -352,7 +354,9 @@ func TestGitRepositoryCache_RefreshesReferenceAfterTTL(t *testing.T) {
 		tarballCache := aucache.NewMemoryCache[[]byte]()
 		require.NoError(t, tarballCache.Set(ctx, repositoryURL+"|"+firstHash, []byte("first"), 0))
 		require.NoError(t, tarballCache.Set(ctx, repositoryURL+"|"+secondHash, []byte("second"), 0))
-		gitRepoCache := NewGitRepositoryCache(gitMock, aucache.NewMemoryCache[string](), tarballCache)
+		gitRepoCache := NewGitRepositoryCache(
+			gitMock, aucache.NewMemoryCache[string](), tarballCache, aucache.NewNativeCache[map[string][]byte](),
+		)
 
 		tarball, err := gitRepoCache.RetrieveRepository(ctx, repositoryURL, "main")
 		require.NoError(t, err)
@@ -372,4 +376,84 @@ func TestGitRepositoryCache_RefreshesReferenceAfterTTL(t *testing.T) {
 		assert.Equal(t, int32(2), gitMock.ToHashCallCount.Load())
 		assert.Equal(t, int32(0), gitMock.CloneCommitCallCount.Load())
 	})
+}
+
+func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_FilesCacheHitSkipsRemote(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const repositoryURL = "https://example.com/repo.git"
+	const commitHash = "abc123commithashthatisfortycharactersss"
+
+	gitMock := gitmock.NewMock().
+		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
+			return commitHash, nil
+		}).
+		WithCloneCommit(func(_ context.Context, _ string, _ string) (*git.Repository, error) {
+			return gitmock.CreateRepoFromDir("../../../test/resources/mocks/git-repositories/test")
+		})
+	filesCache := cachemock.New[map[string][]byte]()
+	require.NoError(t, filesCache.Set(
+		ctx,
+		repositoryURL+"|"+commitHash,
+		map[string][]byte{"Chart.yaml": []byte("name: from-files-cache")},
+		0,
+	))
+
+	refCache := cachemock.New[string]()
+	require.NoError(t, refCache.Set(ctx, repositoryURL+"|refs/heads/main", commitHash, 0))
+
+	gitRepoCache := NewGitRepositoryCache(gitMock, refCache, cachemock.New[[]byte](), filesCache)
+
+	fs := filesystem.New()
+	err := gitRepoCache.RetrieveRepositoryToFileSystem(ctx, repositoryURL, "refs/heads/main", fs)
+	require.NoError(t, err)
+
+	assert.Equal(t, int32(0), gitMock.CloneCommitCallCount.Load(), "a files cache hit must not clone")
+	assert.Equal(t, int32(0), gitMock.ToHashCallCount.Load(), "a populated ref cache must not hit git")
+
+	content, readErr := fs.ReadFile(fs.Join(fs.Root, "Chart.yaml"))
+	require.NoError(t, readErr)
+	assert.Equal(t, "name: from-files-cache", string(content))
+}
+
+func TestGitRepositoryCache_RetrieveRepositoryToFileSystem_FilesystemIsolation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	gitMock := gitmock.NewMock().
+		WithToHash(func(_ context.Context, _ string, _ string) (string, error) {
+			return "abc123commithashthatisfortycharactersss", nil
+		}).
+		WithCloneCommit(func(_ context.Context, _ string, _ string) (*git.Repository, error) {
+			return gitmock.CreateRepoFromDir("../../../test/resources/mocks/git-repositories/test")
+		})
+	filesCache := cachemock.New[map[string][]byte]()
+	gitRepoCache := NewGitRepositoryCache(
+		gitMock,
+		cachemock.New[string](),
+		cachemock.New[[]byte](),
+		filesCache,
+	)
+
+	// First request materializes and then mutates its filesystem.
+	fs1 := filesystem.New()
+	err := gitRepoCache.RetrieveRepositoryToFileSystem(ctx, "https://example.com/repo.git", "refs/heads/main", fs1)
+	require.NoError(t, err)
+
+	chartPath := fs1.Join(fs1.Root, "Chart.yaml")
+	original, err := fs1.ReadFile(chartPath)
+	require.NoError(t, err)
+
+	err = fs1.WriteFile(chartPath, []byte("mutated by request one"))
+	require.NoError(t, err)
+
+	// Second request must see the pristine content from the cache.
+	fs2 := filesystem.New()
+	err = gitRepoCache.RetrieveRepositoryToFileSystem(ctx, "https://example.com/repo.git", "refs/heads/main", fs2)
+	require.NoError(t, err)
+
+	content, err := fs2.ReadFile(fs2.Join(fs2.Root, "Chart.yaml"))
+	require.NoError(t, err)
+	assert.Equal(t, string(original), string(content), "a mutated filesystem must not leak into the cache")
+	assert.Equal(t, int32(1), gitMock.CloneCommitCallCount.Load(), "the second request should not clone again")
 }

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
 	aucache "github.com/Roshick/go-autumn-synchronization/cache"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"helm.sh/helm/v4/pkg/repo/v1"
@@ -23,49 +24,147 @@ type HelmIndexRemote interface {
 	GetIndex(context.Context, *url.URL) ([]byte, error)
 }
 
-type HelmIndexCache struct {
-	helmRemote HelmIndexRemote
-	indexCache aucache.Cache[[]byte]
+// IndexEntry is a validated chart version entry of a repository index.
+// Entries are immutable once parsed: callers must treat them (and the URL
+// slices they carry) as read-only.
+type IndexEntry struct {
+	Name    string
+	Version string
+	URLs    []string
+	Digest  string
 }
 
-func NewHelmIndexCache(helmRemote HelmIndexRemote, indexCache aucache.Cache[[]byte]) *HelmIndexCache {
+// IndexLookup is an immutable, parsed projection of a Helm repository index:
+// per chart name, the validated chart versions in descending semver order.
+// It replaces re-parsing the index on every request; lookups never hand out
+// pointers into the cached data.
+type IndexLookup struct {
+	entries map[string][]IndexEntry
+}
+
+// Get returns the entry for the given chart name and version, replicating the
+// semantics of helm's repo.IndexFile.Get: an exact version match wins,
+// otherwise the highest version satisfying the semver constraint is returned
+// (an empty version matches any version, prereleases excluded). The returned
+// entry is a copy and must be treated as read-only.
+func (l *IndexLookup) Get(name, version string) (*IndexEntry, error) {
+	versions, ok := l.entries[name]
+	if !ok {
+		return nil, repo.ErrNoChartName
+	}
+	if len(versions) == 0 {
+		return nil, repo.ErrNoChartVersion
+	}
+
+	if version != "" {
+		for i := range versions {
+			if version == versions[i].Version {
+				entry := versions[i]
+				return &entry, nil
+			}
+		}
+	}
+
+	// an empty version constraint matches any version, like helm's IndexFile.Get
+	constraintText := version
+	if constraintText == "" {
+		constraintText = "*"
+	}
+	constraint, err := semver.NewConstraint(constraintText)
+	if err != nil {
+		return nil, err
+	}
+	for i := range versions {
+		parsed, parseErr := semver.NewVersion(versions[i].Version)
+		if parseErr != nil {
+			continue
+		}
+		if constraint.Check(parsed) {
+			entry := versions[i]
+			return &entry, nil
+		}
+	}
+	return nil, fmt.Errorf("no chart version found for %s-%s", name, version)
+}
+
+type HelmIndexCache struct {
+	helmRemote HelmIndexRemote
+	// indexCache caches parsed lookups. The cached values are immutable by
+	// construction (built once during parsing, never modified afterwards), so
+	// a native cache without copy-per-access is safe here.
+	indexCache aucache.Cache[IndexLookup]
+}
+
+func NewHelmIndexCache(
+	helmRemote HelmIndexRemote,
+	indexCache aucache.Cache[IndexLookup],
+) *HelmIndexCache {
 	return &HelmIndexCache{
 		helmRemote: helmRemote,
 		indexCache: indexCache,
 	}
 }
 
-func (c *HelmIndexCache) RetrieveIndex(ctx context.Context, repositoryURL string) (*repo.IndexFile, error) {
+// RetrieveIndex returns the parsed lookup for a chart repository index,
+// fetching and parsing it from the remote on a cache miss. The lookup is
+// immutable and safe to share between requests.
+func (c *HelmIndexCache) RetrieveIndex(ctx context.Context, repositoryURL string) (*IndexLookup, error) {
 	parsedURL, err := url.Parse(repositoryURL)
 	if err != nil {
 		return nil, NewInvalidHelmRepositoryURLErrorWithCause(repositoryURL, err)
 	}
 
 	cacheKey := c.cacheKey(parsedURL)
-	indexBytes, err := c.indexCache.GetOrSet(ctx, cacheKey, func(loadCtx context.Context) ([]byte, error) {
+	lookup, err := c.indexCache.GetOrSet(ctx, cacheKey, func(loadCtx context.Context) (IndexLookup, error) {
 		aulogging.Logger.Ctx(loadCtx).
 			Info().
 			Printf("cache miss for helm repository index with key '%s', retrieving from remote", cacheKey)
-		return c.helmRemote.GetIndex(loadCtx, parsedURL)
+		indexBytes, remoteErr := c.helmRemote.GetIndex(loadCtx, parsedURL)
+		if remoteErr != nil {
+			return IndexLookup{}, remoteErr
+		}
+		index, parseErr := c.parseIndex(indexBytes)
+		if parseErr != nil {
+			// The remote served an index we cannot use: an upstream content
+			// failure (502), not a client error.
+			return IndexLookup{}, NewInvalidHelmIndexError(repositoryURL, parseErr)
+		}
+		return *projectIndex(index), nil
 	}, helmIndexRetention)
 	if err != nil {
 		return nil, err
 	}
-	if indexBytes == nil {
+	if lookup == nil {
 		return nil, fmt.Errorf("cache returned no helm repository index for key '%s'", cacheKey)
 	}
 	aulogging.Logger.Ctx(ctx).Debug().Printf("retrieved helm repository index from cache with key '%s'", cacheKey)
-	index, err := c.parseIndex(*indexBytes)
-	if err != nil {
-		// The remote served an index we cannot use: an upstream content
-		// failure (502), not a client error.
-		return nil, NewInvalidHelmIndexError(repositoryURL, err)
-	}
-	return index, nil
+	return lookup, nil
 }
 
 func (c *HelmIndexCache) cacheKey(repositoryURL *url.URL) string {
 	return repositoryURL.String()
+}
+
+// projectIndex converts a parsed helm index into the immutable lookup
+// projection, copying the entries so no pointer into the parsed index escapes.
+func projectIndex(index *repo.IndexFile) *IndexLookup {
+	lookup := &IndexLookup{entries: make(map[string][]IndexEntry, len(index.Entries))}
+	for name, versions := range index.Entries {
+		entries := make([]IndexEntry, 0, len(versions))
+		for _, version := range versions {
+			if version == nil {
+				continue
+			}
+			entries = append(entries, IndexEntry{
+				Name:    version.Name,
+				Version: version.Version,
+				URLs:    slices.Clone(version.URLs),
+				Digest:  version.Digest,
+			})
+		}
+		lookup.entries[name] = entries
+	}
+	return lookup
 }
 
 func (c *HelmIndexCache) parseIndex(data []byte) (*repo.IndexFile, error) {

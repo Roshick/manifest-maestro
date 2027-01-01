@@ -139,9 +139,7 @@ func (a *Application) Create(ctx context.Context) error {
 	if err := a.createGitRepositoryCache(ctx); err != nil {
 		return fmt.Errorf("failed to set up git repository cache: %w", err)
 	}
-	if err := a.createHelmIndexCache(ctx); err != nil {
-		return fmt.Errorf("failed to set up helm index cache: %w", err)
-	}
+	a.createHelmIndexCache()
 	if err := a.createHelmChartCache(ctx); err != nil {
 		return fmt.Errorf("failed to set up helm chart cache: %w", err)
 	}
@@ -344,20 +342,25 @@ func (a *Application) createGitRepositoryCache(_ context.Context) error {
 		if err != nil {
 			return err
 		}
-		a.GitRepositoryCache = cache.NewGitRepositoryCache(a.Git, refCache, tarballCache)
+		// Expanded files are per-instance derived data: sharing them through
+		// Redis would cost a JSON round trip per access, which is exactly the
+		// work this cache removes. The underlying tarball cache stays shared.
+		filesCache := aucache.NewNativeCache[map[string][]byte]()
+		a.GitRepositoryCache = cache.NewGitRepositoryCache(a.Git, refCache, tarballCache, filesCache)
 	}
 	return nil
 }
 
-func (a *Application) createHelmIndexCache(_ context.Context) error {
+func (a *Application) createHelmIndexCache() {
 	if a.HelmIndexCache == nil {
-		indexCache, err := createCache[[]byte](a, "helm-index")
-		if err != nil {
-			return err
-		}
+		// Parsed index lookups are immutable derived data, cached natively
+		// per instance: parsing happens once per retention instead of on
+		// every request. Sharing parsed structures through Redis would cost
+		// a JSON round trip per access, so the index is fetched per instance
+		// instead (once per retention, deduplicated across concurrent callers).
+		indexCache := aucache.NewNativeCache[cache.IndexLookup]()
 		a.HelmIndexCache = cache.NewHelmIndexCache(a.HelmRemote, indexCache)
 	}
-	return nil
 }
 
 func (a *Application) createHelmChartCache(_ context.Context) error {
@@ -366,7 +369,12 @@ func (a *Application) createHelmChartCache(_ context.Context) error {
 		if err != nil {
 			return err
 		}
-		a.HelmChartCache = cache.NewHelmChartCache(a.HelmRemote, a.HelmIndexCache, chartCache)
+		// Expanded chart files are per-instance derived data: sharing them
+		// through Redis would cost a JSON round trip per access, which is
+		// exactly the work this cache removes. The underlying tarball cache
+		// stays shared.
+		filesCache := aucache.NewNativeCache[map[string][]byte]()
+		a.HelmChartCache = cache.NewHelmChartCache(a.HelmRemote, a.HelmIndexCache, chartCache, filesCache)
 	}
 	return nil
 }

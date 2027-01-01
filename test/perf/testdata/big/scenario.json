@@ -1,0 +1,13 @@
+{
+  "repositories": {
+    "https://git.example.test/team/big.git": {
+      "main": "1234567890abcdef1234567890abcdef12345678"
+    }
+  },
+  "indexes": {
+    "https://charts.example.test/big": "big-index.yaml"
+  },
+  "charts": {
+    "https://charts.example.test/big/bigapp-1.2.1.tgz": "bigapp"
+  }
+}

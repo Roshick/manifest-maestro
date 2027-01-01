@@ -44,7 +44,10 @@ const (
 // title, whether err.Error() may be reflected to the client, at which level
 // the error is logged server-side, and the log message.
 type errorCase struct {
-	target     any
+	// newTarget allocates a fresh errors.As target per call: errors.As writes
+	// the matched error into its target, so the target must never be shared
+	// between concurrent requests.
+	newTarget  func() any
 	statusCode int
 	logLevel   logLevel
 	logMsg     string
@@ -62,7 +65,7 @@ var errorCases = []errorCase{
 	// need operator attention, point at a misconfigured provider, or
 	// describe a failure of an upstream remote are logged at Warn.
 	{
-		target:     new(*config.RedirectPolicyError),
+		newTarget:  func() any { return new(*config.RedirectPolicyError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelWarn,
 		logMsg:     "helm repository redirect refused",
@@ -70,7 +73,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*helmremote.RepositoryNotFoundError),
+		newTarget:  func() any { return new(*helmremote.RepositoryNotFoundError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "helm repository not found",
@@ -78,7 +81,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*helmremote.RepositoryChartNotFoundError),
+		newTarget:  func() any { return new(*helmremote.RepositoryChartNotFoundError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "helm chart not found",
@@ -86,7 +89,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*helmremote.MissingProviderError),
+		newTarget:  func() any { return new(*helmremote.MissingProviderError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelWarn,
 		logMsg:     "helm repository provider missing",
@@ -94,7 +97,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*cache.InvalidHelmRepositoryURLError),
+		newTarget:  func() any { return new(*cache.InvalidHelmRepositoryURLError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "helm repository URL invalid",
@@ -102,7 +105,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*git.RepositoryURLInvalidError),
+		newTarget:  func() any { return new(*git.RepositoryURLInvalidError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "git repository URL invalid",
@@ -110,7 +113,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*git.RepositoryNotFoundError),
+		newTarget:  func() any { return new(*git.RepositoryNotFoundError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "git repository not found",
@@ -118,7 +121,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*git.RepositoryReferenceNotFoundError),
+		newTarget:  func() any { return new(*git.RepositoryReferenceNotFoundError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "git repository reference not found",
@@ -126,14 +129,14 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*git.AuthenticationError),
+		newTarget:  func() any { return new(*git.AuthenticationError) },
 		statusCode: http.StatusBadGateway,
 		logLevel:   logLevelWarn,
 		logMsg:     "git authentication failed",
 		title:      "Git authentication failed",
 	},
 	{
-		target:     new(*git.ReferenceNotACommitHashError),
+		newTarget:  func() any { return new(*git.ReferenceNotACommitHashError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "git repository reference invalid",
@@ -141,7 +144,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*utils.SourcePathInvalidError),
+		newTarget:  func() any { return new(*utils.SourcePathInvalidError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "git source path invalid",
@@ -149,7 +152,7 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*helm.ChartReferenceInvalidError),
+		newTarget:  func() any { return new(*helm.ChartReferenceInvalidError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelInfo,
 		logMsg:     "helm chart reference invalid",
@@ -157,14 +160,14 @@ var errorCases = []errorCase{
 		reflected:  true,
 	},
 	{
-		target:     new(*cache.InvalidHelmIndexError),
+		newTarget:  func() any { return new(*cache.InvalidHelmIndexError) },
 		statusCode: http.StatusBadGateway,
 		logLevel:   logLevelWarn,
 		logMsg:     "helm repository index invalid",
 		title:      "Helm repository index invalid",
 	},
 	{
-		target:     new(*remote.UnavailableError),
+		newTarget:  func() any { return new(*remote.UnavailableError) },
 		statusCode: http.StatusBadGateway,
 		logLevel:   logLevelWarn,
 		logMsg:     "upstream remote failed to respond",
@@ -174,21 +177,21 @@ var errorCases = []errorCase{
 	// filesystem paths: they are logged server-side and their err.Error() is
 	// not reflected to the client.
 	{
-		target:     new(*helm.ChartBuildError),
+		newTarget:  func() any { return new(*helm.ChartBuildError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelWarn,
 		logMsg:     "helm chart build failed",
 		title:      "Failed to build Helm chart",
 	},
 	{
-		target:     new(*helm.ChartRenderError),
+		newTarget:  func() any { return new(*helm.ChartRenderError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelWarn,
 		logMsg:     "helm chart render failed",
 		title:      "Failed to render Helm chart",
 	},
 	{
-		target:     new(*kustomize.KustomizationRenderError),
+		newTarget:  func() any { return new(*kustomize.KustomizationRenderError) },
 		statusCode: http.StatusBadRequest,
 		logLevel:   logLevelWarn,
 		logMsg:     "kustomize render failed",
@@ -204,7 +207,7 @@ func handleError(ctx context.Context, w http.ResponseWriter, r *http.Request, er
 
 func handleErrorWrapped(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) error {
 	for _, ec := range errorCases {
-		if !errors.As(err, ec.target) {
+		if !errors.As(err, ec.newTarget()) {
 			continue
 		}
 		log := aulogging.Logger.Ctx(ctx)

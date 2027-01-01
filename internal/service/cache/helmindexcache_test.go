@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"helm.sh/helm/v4/pkg/repo/v1"
 
 	"github.com/Roshick/manifest-maestro/test/mock/cachemock"
 	"github.com/Roshick/manifest-maestro/test/mock/helmremotemock"
@@ -58,7 +59,7 @@ func TestHelmIndexCache_RetrieveIndex_CacheMiss(t *testing.T) {
 	indexMock := helmremotemock.NewIndexMock()
 	indexMock.AddIndex("https://example.com", validIndexYAML())
 
-	cacheMock := cachemock.New[[]byte]()
+	cacheMock := cachemock.New[IndexLookup]()
 	indexCache := NewHelmIndexCache(indexMock, cacheMock)
 
 	index, err := indexCache.RetrieveIndex(ctx, "https://example.com")
@@ -82,7 +83,7 @@ func TestHelmIndexCache_RetrieveIndex_CacheHit(t *testing.T) {
 	indexMock := helmremotemock.NewIndexMock()
 	indexMock.AddIndex("https://example.com", validIndexYAML())
 
-	cacheMock := cachemock.New[[]byte]()
+	cacheMock := cachemock.New[IndexLookup]()
 	indexCache := NewHelmIndexCache(indexMock, cacheMock)
 
 	// First call: cache miss
@@ -103,23 +104,26 @@ func TestHelmIndexCache_RetrieveIndex_CacheHit(t *testing.T) {
 	assert.Equal(t, "mychart", chartVersions.Name)
 }
 
-func TestHelmIndexCache_RetrieveIndex_CacheHitReparses(t *testing.T) {
+func TestHelmIndexCache_RetrieveIndex_CacheHitReusesParsedLookup(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
 	indexMock := helmremotemock.NewIndexMock()
 	indexMock.AddIndex("https://example.com", validIndexYAML())
 
-	cacheMock := cachemock.New[[]byte]()
+	cacheMock := cachemock.New[IndexLookup]()
 	indexCache := NewHelmIndexCache(indexMock, cacheMock)
 
 	// First call
 	index1, err := indexCache.RetrieveIndex(ctx, "https://example.com")
 	require.NoError(t, err)
 
-	// Second call (cache hit — currently re-parses YAML every time)
+	// Second call (cache hit — the parsed projection is reused, not re-parsed)
 	index2, err := indexCache.RetrieveIndex(ctx, "https://example.com")
 	require.NoError(t, err)
+
+	// Remote served exactly one index, no re-parse on hit
+	assert.Equal(t, int32(1), indexMock.GetIndexCallCount.Load())
 
 	// Both should return valid data
 	cv1, err := index1.Get("mychart", "0.2.0")
@@ -127,7 +131,82 @@ func TestHelmIndexCache_RetrieveIndex_CacheHitReparses(t *testing.T) {
 	cv2, err := index2.Get("mychart", "0.2.0")
 	require.NoError(t, err)
 
-	assert.Equal(t, cv1.Version, cv2.Version)
+	assert.Equal(t, cv1, cv2)
+}
+
+func TestIndexLookup_Get_ExactVersion(t *testing.T) {
+	t.Parallel()
+	lookup := mustLookup(t, validIndexYAML())
+
+	entry, err := lookup.Get("mychart", "0.1.0")
+	require.NoError(t, err)
+	assert.Equal(t, IndexEntry{
+		Name:    "mychart",
+		Version: "0.1.0",
+		URLs:    []string{"https://example.com/charts/mychart-0.1.0.tgz"},
+	}, *entry)
+}
+
+func TestIndexLookup_Get_EmptyVersionReturnsHighest(t *testing.T) {
+	t.Parallel()
+	lookup := mustLookup(t, validIndexYAML())
+
+	entry, err := lookup.Get("mychart", "")
+	require.NoError(t, err)
+	assert.Equal(t, "0.2.0", entry.Version)
+}
+
+func TestIndexLookup_Get_Constraint(t *testing.T) {
+	t.Parallel()
+	lookup := mustLookup(t, validIndexYAML())
+
+	entry, err := lookup.Get("mychart", "0.1.x")
+	require.NoError(t, err)
+	assert.Equal(t, "0.1.0", entry.Version)
+
+	// no version satisfies the constraint
+	_, err = lookup.Get("mychart", "^0.0.0")
+	require.Error(t, err)
+
+	entry, err = lookup.Get("mychart", "<1.0.0")
+	require.NoError(t, err)
+	assert.Equal(t, "0.2.0", entry.Version)
+}
+
+func TestIndexLookup_Get_Errors(t *testing.T) {
+	t.Parallel()
+	lookup := mustLookup(t, validIndexYAML())
+
+	_, err := lookup.Get("nonexisting", "1.0.0")
+	require.ErrorIs(t, err, repo.ErrNoChartName)
+
+	_, err = lookup.Get("mychart", "9.9.9")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no chart version found for mychart-9.9.9")
+
+	_, err = lookup.Get("mychart", "not a constraint [")
+	require.Error(t, err)
+}
+
+func TestIndexLookup_Get_ReturnsCopiedEntry(t *testing.T) {
+	t.Parallel()
+	lookup := mustLookup(t, validIndexYAML())
+
+	entry, err := lookup.Get("mychart", "0.1.0")
+	require.NoError(t, err)
+	entry.Version = "mutated"
+
+	again, err := lookup.Get("mychart", "")
+	require.NoError(t, err)
+	assert.Equal(t, "0.2.0", again.Version)
+}
+
+func mustLookup(t *testing.T, indexYAML []byte) *IndexLookup {
+	t.Helper()
+	indexCache := &HelmIndexCache{}
+	index, err := indexCache.parseIndex(indexYAML)
+	require.NoError(t, err)
+	return projectIndex(index)
 }
 
 func TestHelmIndexCache_ParseIndex_YAML(t *testing.T) {
@@ -255,7 +334,7 @@ func TestHelmIndexCache_RetrieveIndex_InvalidContentBecomesInvalidIndexError(t *
 		indexMock := helmremotemock.NewIndexMock()
 		indexMock.AddIndex("https://example.com", []byte(content))
 
-		indexCache := NewHelmIndexCache(indexMock, cachemock.New[[]byte]())
+		indexCache := NewHelmIndexCache(indexMock, cachemock.New[IndexLookup]())
 
 		_, err := indexCache.RetrieveIndex(ctx, "https://example.com")
 		var invalidIndexErr *InvalidHelmIndexError
@@ -268,7 +347,7 @@ func TestHelmIndexCache_RetrieveIndex_UnparseableRepositoryURL(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
-	indexCache := NewHelmIndexCache(helmremotemock.NewIndexMock(), cachemock.New[[]byte]())
+	indexCache := NewHelmIndexCache(helmremotemock.NewIndexMock(), cachemock.New[IndexLookup]())
 
 	_, err := indexCache.RetrieveIndex(ctx, "https://exa mple.com/\x7f")
 	var invalidURLErr *InvalidHelmRepositoryURLError
