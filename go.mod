@@ -6,7 +6,7 @@ require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/PuerkitoBio/rehttp v1.4.0
 	github.com/Roshick/go-autumn-slog v0.7.0
-	github.com/Roshick/go-autumn-synchronization v1.3.0
+	github.com/Roshick/go-autumn-synchronization v1.4.0
 	github.com/Roshick/go-autumn-web v1.2.10
 	github.com/Roshick/manifest-maestro-api v1.10.0
 	github.com/StephanHCB/go-autumn-logging v0.4.0
@@ -170,4 +170,3 @@ require (
 )
 
 // local development reference: native cache backend lives on branch feat/native-immutable-cache
-replace github.com/Roshick/go-autumn-synchronization => ../go-autumn-synchronization
