@@ -4,7 +4,7 @@ One service to fetch, compose, and render Kubernetes manifests from Helm charts 
 
 ## Status
 - Build: [![build](https://github.com/Roshick/manifest-maestro/actions/workflows/build.yaml/badge.svg)](https://github.com/Roshick/manifest-maestro/actions/workflows/build.yaml)
-- Go Report Card: [![Go Report Card](https://goreportcard.com/badge/github.com/Roshick/manifest-maestro)](https://goreportcard.com/report/github.com/Roshick/manifest-maestro)
+- Lint: clean under `golangci-lint` (v2.16.0), enforced in CI
 - Go: 1.27+ (see [go.mod](go.mod))
 - License: MIT
 - Image: `ghcr.io/roshick/manifest-maestro`, published by CI on every release
