@@ -10,7 +10,6 @@ import (
 	"helm.sh/helm/v4/pkg/chart/common/util"
 	"helm.sh/helm/v4/pkg/engine"
 	v1rutil "helm.sh/helm/v4/pkg/release/v1/util"
-	"sigs.k8s.io/yaml"
 
 	openapi "github.com/Roshick/manifest-maestro-api"
 	"github.com/Roshick/manifest-maestro/internal/utils"
@@ -93,28 +92,24 @@ func (r *ChartRenderer) render(
 		}
 	}
 
-	hooks, manifests, err := v1rutil.SortManifests(
-		filterTemplateFiles(files),
-		capabilities.APIVersions,
-		v1rutil.InstallOrder,
-	)
+	hooks, manifests, err := sortManifests(filterTemplateFiles(files), v1rutil.InstallOrder)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	parsedManifests := make([]openapi.Manifest, 0)
+	parsedManifests := make([]openapi.Manifest, 0, len(manifests)+len(hooks))
 	for _, manifest := range manifests {
-		parsedManifests, err = appendParsedManifest(parsedManifests, manifest.Content, manifest.Name)
-		if err != nil {
-			return nil, nil, err
-		}
+		parsedManifests = append(parsedManifests, openapi.Manifest{
+			Source:  new(manifest.Name),
+			Content: manifest.Content,
+		})
 	}
 	if utils.DefaultIfNil(actualParameters.IncludeHooks, true) {
 		for _, hook := range hooks {
-			parsedManifests, err = appendParsedManifest(parsedManifests, hook.Manifest, hook.Name)
-			if err != nil {
-				return nil, nil, err
-			}
+			parsedManifests = append(parsedManifests, openapi.Manifest{
+				Source:  new(hook.Name),
+				Content: hook.Content,
+			})
 		}
 	}
 
@@ -168,27 +163,6 @@ func filterTemplateFiles(files map[string]string) map[string]string {
 		}
 	}
 	return templateFiles
-}
-
-// appendParsedManifest unmarshals a single rendered document and appends it
-// to parsedManifests. Empty documents are skipped.
-func appendParsedManifest(
-	parsedManifests []openapi.Manifest,
-	content string,
-	name string,
-) ([]openapi.Manifest, error) {
-	parsedContent := make(map[string]any)
-	if err := yaml.Unmarshal([]byte(content), &parsedContent); err != nil {
-		return nil, err
-	}
-	if len(parsedContent) == 0 {
-		return parsedManifests, nil
-	}
-
-	return append(parsedManifests, openapi.Manifest{
-		Source:  new(name),
-		Content: parsedContent,
-	}), nil
 }
 
 // copyMergedValues deep-copies the given values so the rendered manifests
