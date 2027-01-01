@@ -59,6 +59,22 @@ jobs:
       - name: go test
         run: go test ./...
 
+  perf:
+    name: ⚡ Perf goldens
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      # Replays the committed perf scenarios against golden responses, so a
+      # change in render output, caching or sorting fails the build instead of
+      # silently changing served manifests.
+      - name: go test -tags perf
+        run: go test -tags perf -run 'TestPerf$|TestPerfStampede' -count=1 ./test/perf/
+
   build:
     name: 📦 Build & Test
     runs-on: ubuntu-latest
